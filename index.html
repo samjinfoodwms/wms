@@ -1,0 +1,90 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest">
+<title>자재창고 재고 현황</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+header b{font-size:18px;margin-right:auto}header a,header button{color:#fff;background:none;border:1px solid #ffffff66;border-radius:6px;padding:6px 12px;text-decoration:none;font:inherit;cursor:pointer}
+main{padding:16px 20px;max-width:1400px;margin:0 auto;display:grid;gap:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile,section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px;min-width:0}
+.tile{text-align:left;font:inherit;color:inherit}button.tile{cursor:pointer}.tile strong{display:block;font-size:28px}.tile.warn strong{color:#b3261e}
+.view{display:grid;gap:16px;min-width:0}[hidden]{display:none!important}.two{display:grid;grid-template-columns:2fr 1fr;gap:16px}@media(max-width:800px){.two{grid-template-columns:1fr}}
+h2{font-size:15px;margin:0 0 10px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:130px}.bars div{flex:1;text-align:center;font-size:11px;color:#5a6678;display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.bars i{display:block;background:#2f6db3;border-radius:3px 3px 0 0}
+.scroll{overflow:auto;max-height:520px}table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:6px 10px;border-bottom:1px solid #e6eaf0;text-align:left}th{position:sticky;top:0;background:#eef1f6}
+td.n,th.n{text-align:right}tr.low td{background:#fdeceb}tr.off td{color:#98a1b0;text-decoration:line-through}
+.filters{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
+button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:pointer;font:inherit;padding:3px 10px}
+#live{font-size:12px}dialog{border:1px solid #b9c3d2;border-radius:10px;max-width:640px;width:92%}
+</style></head><body>
+<header><b id="title">재고 현황</b><span id="live"></span><button id="csv">재고 내려받기</button></header>
+<main>
+<div data-view="stock" class="view">
+<div class="tiles">
+ <div class="tile">오늘 출고<strong id="tout">-</strong></div><div class="tile">오늘 입고<strong id="tin">-</strong></div>
+ <div class="tile">재고 보유 품목<strong id="thave">-</strong></div>
+ <button class="tile warn" id="tlowbtn">안전재고 이하<strong id="tlow">-</strong></button>
+</div>
+<div class="two"><section><h2>최근 14일 출고 건수</h2><div class="bars" id="bars"></div></section>
+<section><h2>오늘 받는 창고별 출고</h2><table id="dest"></table></section></div>
+<section><h2>품목별 재고</h2><div class="filters"><input id="q" placeholder="품목코드·품목명·위치 검색"><select id="cat"><option value="">전체 대분류</option></select>
+<select id="st"><option value="have">재고 있는 품목</option><option value="">전체 품목</option><option value="low">안전재고 이하</option></select><span id="count"></span></div>
+<div class="scroll"><table><thead><tr><th>품목코드</th><th>품목명</th><th>적재위치</th><th>대분류</th><th class="n">현재고</th><th>단위</th><th class="n">안전재고</th><th></th></tr></thead><tbody id="stock"></tbody></table></div></section>
+</div>
+<div data-view="history" class="view" hidden><section><h2>입출고 이력 (최근 300건)</h2><div class="scroll"><table><thead><tr><th>일시</th><th>구분</th><th>품목명</th><th class="n">수량</th><th class="n">처리 후 재고</th><th>받는 창고</th><th>LOT</th><th>작업자</th><th></th></tr></thead><tbody id="tx"></tbody></table></div></section>
+</div>
+<div data-view="upload" class="view" hidden><section><h2>기초재고 엑셀 등록</h2>
+<p>'품목코드'와 '자재창고'(또는 '수량') 열이 있는 .xlsx 파일을 선택하세요. '적재위치' 열이 있으면 위치도 함께 등록됩니다. 적힌 수량이 <b>현재고로 바뀝니다</b>(더해지지 않음). 빈 칸인 품목은 그대로 둡니다.</p>
+<input type="file" id="file" accept=".xlsx"><div id="sheetbox" hidden><p>시트 <select id="sheet"></select></p><div id="info" style="max-height:200px;overflow:auto"></div></div>
+<p><button class="s" id="apply" disabled>반영하기</button></p></section></div>
+</main>
+<script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="xlsx.js"></script><script src="nav.js"></script><script>
+let D,ver,sheets;
+const TYPE={OUT:'출고',IN:'입고',INIT:'기초재고',CANCEL:'취소',LOC:'위치변경'};
+const low=i=>i.safety>0&&i.qty<=i.safety;
+function row(cells,nums=[]){const tr=el('tr');cells.forEach((c,k)=>{const td=el('td',undefined,nums.includes(k)?'n':'');c instanceof Node?td.append(c):td.textContent=c;tr.append(td)});return tr}
+function btn(t,f){const b=el('button',t,'s');b.hidden=!can(t==='안전재고'||t==='취소'?'admin':t==='위치'?'worker':'viewer');b.onclick=()=>f().catch(e=>{if(e.message!=='취소')alert(e.message)});return b}
+function shown(){const k=$('q').value.trim().toLowerCase(),c=$('cat').value,s=$('st').value;
+ return D.items.filter(i=>(!k||(i.code+' '+i.name+' '+(i.loc||'')).toLowerCase().includes(k))&&(!c||i.cat===c)&&(!i.disc||i.qty>0||k)&&(s!=='have'||i.qty>0||k)&&(s!=='low'||low(i)))}
+function stock(){const r=shown();$('count').textContent=`${fmt(r.length)}개`;
+ $('stock').replaceChildren(...r.map(i=>{const at=el('span',(i.loc||'')+' ');at.append(btn('위치',async()=>{await login();const v=prompt(i.name+' 적재위치',i.loc||'');if(v===null)return;await api('/api/loc',{code:i.code,loc:v,worker:'PC'});await load()}));
+   const tr=row([i.code,i.name+(i.disc?' (단종)':''),at,i.cat||'',fmt(i.qty),i.unit,i.safety?fmt(i.safety):'',btn('안전재고',async()=>{
+   await login(true);const v=prompt(i.name+' 안전재고',i.safety||0);if(v===null)return;await api('/api/item',{...i,safety:v});await load()})],[4,6]);if(low(i))tr.className='low';return tr}))}
+function render(){
+ $('tout').textContent=D.today.OUT+'건';$('tin').textContent=D.today.IN+'건';
+ $('thave').textContent=fmt(D.items.filter(i=>i.qty>0).length);$('tlow').textContent=fmt(D.items.filter(low).length);
+ const max=Math.max(1,...D.daily.map(d=>d[1]));
+ $('bars').replaceChildren(...D.daily.map(([d,n])=>{const x=el('div');const bar=el('i');bar.style.height=(n/max*80)+'%';x.append(el('span',n||''),bar,el('span',d.slice(5)));return x}));
+ $('dest').replaceChildren(...['생산창고','물류창고','외부창고'].map(d=>row([d,(D.dest[d]||0)+'건'],[1])));
+ const cats=[...new Set(D.items.map(i=>i.cat).filter(Boolean))],sel=$('cat').value;
+ $('cat').replaceChildren(new Option('전체 대분류',''),...cats.map(c=>new Option(c,c)));$('cat').value=sel;
+ stock();
+ $('tx').replaceChildren(...D.tx.map(t=>{const c=['OUT','IN'].includes(t.type)&&!t.canceled?btn('취소',async()=>{
+   await login(true);if(!confirm(t.name+' '+TYPE[t.type]+' 건을 취소할까요?'))return;await api('/api/cancel',{id:t.id});await load()}):'';
+  const tr=row([t.ts.slice(5,16),TYPE[t.type],t.name,t.type==='LOC'?'':(t.delta>0?'+':'')+fmt(t.delta)+' '+t.unit,fmt(t.after),t.type==='LOC'?'위치: '+(t.dest||'(비움)'):t.dest||'',t.lot||'',t.worker,c],[3,4]);if(t.canceled)tr.className='off';return tr}));
+}
+async function load(){D=await api('/api/dashboard');render()}
+async function poll(){if(document.hidden){setTimeout(poll,5000);return}try{const v=(await api('/api/version')).v;if(v!==ver){await load();ver=v}
+  $('live').textContent='● 실시간 연결 '+new Date().toLocaleTimeString('ko-KR')}catch(e){$('live').textContent='⚠ '+e.message}
+  setTimeout(poll,5000)}
+$('q').oninput=$('cat').onchange=$('st').onchange=stock;
+$('tlowbtn').onclick=()=>{$('st').value='low';stock();$('stock').closest('section').scrollIntoView()};
+$('csv').onclick=()=>{const safe=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const t=[['품목코드','품목명','대분류','자재창고','단위','안전재고','적재위치'],...D.items.map(i=>[i.code,i.name,i.cat,i.qty,i.unit,i.safety,i.loc])].map(r=>r.map(safe).join(',')).join('\r\n');
+ const a=el('a');a.href=URL.createObjectURL(new Blob(['﻿'+t],{type:'text/csv'}));a.download='자재창고재고.csv';a.click()};
+function info(){const s=sheets[$('sheet').value],i=s.info;
+ $('info').replaceChildren(el('p',`반영 ${i.apply}개 (신규 품목 ${i.new}개) · 빈 칸 ${i.blank}개 · 오류 ${i.errors.length}건`),...i.errors.slice(0,100).map(e=>el('div',e)));
+ $('apply').disabled=!!i.errors.length||!i.apply}
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('apply').disabled=true;
+ try{await login(true);sheets=await parseXlsx(f);if(!sheets.length)throw new Error("'품목코드'와 '자재창고'(또는 '수량') 열이 있는 시트가 없습니다");for(const s of sheets)s.info=await api('/api/stock/check',{rows:s.rows})}catch(e){return alert(e.message)}
+ $('sheet').replaceChildren(...sheets.map((s,k)=>new Option(s.name,k)));$('sheetbox').hidden=false;info()};
+$('sheet').onchange=info;
+$('apply').onclick=async()=>{if(!confirm('선택한 시트의 수량으로 현재고를 바꿉니다. 진행할까요?'))return;$('apply').disabled=true;
+ try{await login(true);const r=await api('/api/stock/apply',{rows:sheets[$('sheet').value].rows});alert(r.apply+'개 품목을 반영했습니다');$('file').value='';$('sheetbox').hidden=true;await load();location.hash='stock'}catch(e){alert(e.message);$('apply').disabled=false}};
+function view(){const h=location.hash.slice(1),v=['history','upload'].includes(h)?h:'stock';
+ for(const e of document.querySelectorAll('.view'))e.hidden=e.dataset.view!==v;
+ $('title').textContent={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록'}[v];$('csv').hidden=v!=='stock'}
+addEventListener('hashchange',view);view();
+login().then(poll).catch(()=>{$('live').textContent='새로고침 후 비밀번호를 입력하세요'});
+</script></body></html>

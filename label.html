@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR 라벨 생성</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f8;color:#17202c;font:15px/1.5 'Malgun Gothic','Apple SD Gothic Neo',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:14px 16px;font-size:18px;font-weight:700}
+main{max-width:1040px;margin:0 auto;padding:16px;display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media(max-width:760px){main{grid-template-columns:1fr}}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:16px;min-width:0}
+h2{font-size:15px;margin:0 0 10px}
+label{display:block;font-size:13px;color:#4a5668;margin-top:10px}
+input,select{width:100%;padding:9px;border:1px solid #b9c3d2;border-radius:6px;font:inherit;background:#fff;color:inherit}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{padding:10px 14px;border:1px solid #1f3a5f;border-radius:6px;background:#fff;color:#1f3a5f;font:inherit;font-weight:700;cursor:pointer}
+button.p{background:#1f3a5f;color:#fff}
+.btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+#hits{max-height:190px;overflow:auto}
+#hits button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid #e6eaf0;border-radius:0;font-weight:400;padding:7px 4px}
+#msg{color:#b3261e;font-size:13px;min-height:20px;margin-top:8px}
+#sheet{grid-column:1/-1}
+#labels{display:flex;flex-wrap:wrap;gap:3mm}
+.lb{width:90mm;height:50mm;border:1px solid #000;padding:3mm;display:flex;gap:3mm;background:#fff;color:#000;overflow:hidden;break-inside:avoid;position:relative}
+.lb svg{width:34mm;height:34mm;flex:none;align-self:center}
+.lb div{min-width:0;font-size:9pt;line-height:1.35;word-break:break-all;align-self:center}
+.lb b{display:block;font-size:11.5pt;line-height:1.25;margin-bottom:1mm}
+.lb .x{position:absolute;right:1mm;top:1mm;border:0;padding:0 5px;font-size:12px;background:#eee}
+@media(max-width:420px){.lb{width:100%}}
+@media print{@page{margin:8mm}body{background:#fff}header,section:not(#sheet),#sheet h2,#sheet .btns,.x{display:none!important}main{display:block;padding:0;max-width:none}#sheet{border:0;padding:0}.lb{width:90mm}}
+</style></head><body>
+<header>QR 라벨 생성 </header>
+<main>
+<section>
+<h2>1. 품목 찾기</h2>
+<input id="q" placeholder="품목코드 또는 품목명 (예: 500917, 대두유)" aria-label="품목 검색">
+<div id="hits"></div>
+<p style="font-size:13px;color:#4a5668;margin-bottom:0">목록에 없는 품목은 오른쪽에 직접 입력하면 새 품목으로 저장됩니다(관리자).</p>
+</section>
+<section>
+<h2>2. 정보 확인 후 생성</h2>
+<form id="f">
+<div class="row"><label>품목코드 *<input id="code" required></label><label>대분류<select id="cat"><option>원재료</option><option>부재료</option><option>포장재</option><option>소모품</option><option>상품</option></select></label></div>
+<label>품목명 *<input id="name" required></label>
+<div class="row"><label>단위 *<select id="unit"><option>KG</option><option>EA</option><option>롤</option><option>BOX</option><option>PACK</option></select></label><label>입수량 (박스·롤·포대당)<input id="qty" type="number" min="0" step="any" inputmode="decimal"></label></div>
+<div class="row"><label>포장단위<select id="pack"><option>박스</option><option>롤</option><option>포대</option><option>포장</option></select></label><label>LOT / 입고일 (선택)<input id="lot" placeholder="261215-01"></label></div>
+<label>라벨 매수<input id="copies" type="number" min="1" max="200" value="1"></label>
+<label>휴대폰 접속 주소 (기본 카메라로 찍으면 이 주소가 열립니다)<input id="base"></label>
+<div class="btns"><button class="p" type="submit">QR 생성하기</button></div>
+<div id="msg" role="alert"></div>
+</form>
+</section>
+<section id="sheet">
+<h2>3. 라벨 (90 × 50 mm) <span id="cnt"></span></h2>
+<div id="labels"></div>
+<div class="btns"><button class="p" id="print">인쇄</button><button id="png">마지막 QR 이미지 저장</button><button id="clear">라벨 모두 지우기</button></div>
+</section>
+</main>
+<script src="qrcode.js"></script><script src="config.js"></script><script src="common.js"></script><script src="nav.js"></script>
+<script>
+let ITEMS=[];
+async function loadItems(){await login(true);if(!$('base').value)$('base').value=scanUrl();ITEMS=(await api('/api/items')).map(i=>[i.code,i.name,i.cat,i.unit,i.per,i.pack,i.safety])}
+loadItems().catch(()=>{$('msg').textContent='새로고침 후 비밀번호를 입력하세요'});
+qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+let last=null;
+$('q').oninput=()=>{const k=$('q').value.trim().toLowerCase();const h=$('hits');h.textContent='';if(!k)return;
+ const r=ITEMS.filter(i=>(i[0]+' '+i[1]).toLowerCase().includes(k)).slice(0,30);
+ if(!r.length){h.textContent='검색 결과가 없습니다.';return}
+ r.forEach(i=>{const b=document.createElement('button');b.type='button';b.textContent=`${i[0]} · ${i[1]} (${i[2]}, ${i[3]})`;b.onclick=()=>pick(i);h.appendChild(b)})};
+function pick(i){$('code').value=i[0];$('name').value=i[1];$('cat').value=i[2];$('unit').value=i[3];$('qty').value=i[4]??'';$('pack').value=i[5]||'박스';$('msg').textContent=i[4]==null?'입수량이 자료에 없습니다. 확인 후 입력하세요. 비워도 생성됩니다.':''}
+function el(t,s){const e=document.createElement(t);e.textContent=s;return e}
+function count(){const n=$('labels').children.length;$('cnt').textContent=n?`· ${n}장`:''}
+$('f').onsubmit=async e=>{e.preventDefault();
+ const v=id=>$(id).value.trim();const code=v('code'),name=v('name'),lot=v('lot'),qty=v('qty'),n=Math.floor(+v('copies'));
+ if(!code||!name){$('msg').textContent='품목코드와 품목명을 입력하세요.';return}
+ if([code,lot].some(x=>x.includes('|'))){$('msg').textContent='품목코드와 LOT에는 | 문자를 쓸 수 없습니다.';return}
+ if(!(n>=1&&n<=200)){$('msg').textContent='라벨 매수는 1~200장입니다.';return}
+ $('msg').textContent='';
+ const old=ITEMS.find(i=>i[0]===code);
+ try{await login(true);
+  if(!old)await api('/api/item',{code,name,cat:v('cat'),unit:v('unit'),per:qty,pack:v('pack')});
+  await api('/api/qr/register',{code,per:qty||0,lot});await loadItems()}
+ catch(err){$('msg').textContent='저장 실패: '+err.message;return}
+ const base=v('base').replace(/\/+$/,'');
+ if(!/^https?:\/\/[^\s]+$/.test(base)){$('msg').textContent='휴대폰 접속 주소를 확인하세요 (예: https://계정.github.io/wms/scan.html)';return}
+ const text=base+'?c='+encodeURIComponent(code)+(qty?'&q='+qty:'')+(lot?'&l='+encodeURIComponent(lot):'');
+ const q=qrcode(0,'M');q.addData(text,'Byte');q.make();last={q,code};
+ for(let k=0;k<n;k++){const l=el('article','');l.className='lb';l.dataset.qr=text;
+  l.innerHTML=q.createSvgTag({cellSize:4,margin:16,scalable:true});
+  const d=el('div','');d.append(el('b',name),el('div',`코드 ${code} · ${v('cat')}`),el('div',qty?`${v('pack')} 입수 ${Number(qty).toLocaleString()} ${v('unit')}`:`단위 ${v('unit')}`));
+  if(lot)d.append(el('div','LOT '+lot));
+  const x=el('button','×');x.className='x';x.type='button';x.title='이 라벨 삭제';x.onclick=()=>{l.remove();count()};
+  l.append(d,x);$('labels').appendChild(l)}
+ count()};
+$('print').onclick=()=>{$('labels').children.length?print():$('msg').textContent='먼저 QR을 생성하세요.'};
+$('clear').onclick=()=>{$('labels').textContent='';last=null;count()};
+$('png').onclick=()=>{if(!last){$('msg').textContent='먼저 QR을 생성하세요.';return}
+ const m=last.q.getModuleCount(),s=10,c=document.createElement('canvas');c.width=c.height=(m+8)*s;const g=c.getContext('2d');
+ g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);g.fillStyle='#000';
+ for(let r=0;r<m;r++)for(let k=0;k<m;k++)if(last.q.isDark(r,k))g.fillRect((k+4)*s,(r+4)*s,s,s);
+ const a=document.createElement('a');a.href=c.toDataURL('image/png');a.download=`QR_${last.code}.png`;a.click()};
+</script></body></html>

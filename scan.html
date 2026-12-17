@@ -1,0 +1,144 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#1f3a5f">
+<title>자재창고 스캔</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:17px/1.5 sans-serif}[hidden]{display:none!important}
+header{background:#1f3a5f;color:#fff;padding:10px 14px;font-weight:700;display:flex;justify-content:space-between;align-items:center}
+header input{width:130px;font:inherit;padding:4px 8px;border-radius:6px;border:0;color:#17202c}
+#cam{position:sticky;top:0;z-index:5;background:#111;height:32vh;min-height:180px;max-height:300px;overflow:hidden}
+#cam video{width:100%;height:100%;object-fit:cover;display:block}
+#frame{position:absolute;inset:16% 24%;border:3px solid #7fe08f;border-radius:12px;pointer-events:none}
+#camMsg{position:absolute;left:0;right:0;bottom:0;background:#000b;color:#fff;font-size:14px;padding:3px 10px;text-align:center}
+#nocam{position:absolute;inset:0;color:#fff;padding:14px;font-size:15px;text-align:center;display:flex;flex-direction:column;gap:8px;justify-content:center;align-items:center}
+#nocam a{color:#fff;background:#2f6db3;border-radius:8px;padding:8px 14px;text-decoration:none}
+.pic{position:absolute;right:6px;top:6px;z-index:2;color:#fff;background:#000a;border-radius:8px;padding:4px 10px;font-size:14px}
+main{padding:12px;max-width:520px;margin:0 auto}
+.card{background:#fff;border:1px solid #d9dfe8;border-radius:12px;padding:14px;margin-bottom:10px}
+.btn{display:block;width:100%;padding:16px;border-radius:12px;border:0;background:#1f3a5f;color:#fff;font:700 20px sans-serif}
+.btn.o{background:#fff;color:#1f3a5f;border:1px solid #1f3a5f;margin-top:8px;font-size:17px;padding:12px}
+input,select{width:100%;padding:11px;font:inherit;border:1px solid #b9c3d2;border-radius:8px;background:#fff;color:inherit}
+.row{display:flex;gap:8px;align-items:center}.row>*{min-width:0}.row>input{flex:1}
+.seg{display:flex;gap:8px}.seg button{flex:1;padding:12px 4px;border:1px solid #b9c3d2;background:#fff;border-radius:8px;font:inherit;color:inherit}
+.seg button[aria-pressed=true]{background:#1f3a5f;color:#fff;font-weight:700}
+.step{display:flex;gap:8px}.step button{flex:0 0 56px;font:700 26px sans-serif;border:1px solid #b9c3d2;background:#fff;border-radius:8px;color:#1f3a5f}
+.step input{text-align:center;font-size:24px;font-weight:700}
+h1{font-size:19px;margin:0}.sub{color:#5a6678;font-size:14px}.stock{font-size:28px;font-weight:700;line-height:1.2}
+#msg{padding:10px;border-radius:10px;margin-bottom:10px;display:none}#msg.ok{display:block;background:#e3f4e8;border:1px solid #2e7d46}#msg.err{display:block;background:#fdeceb;border:1px solid #b3261e}
+.warn{background:#fdeceb;border:1px solid #b3261e;border-radius:10px;padding:10px;margin-bottom:10px;font-weight:700}
+label.l{display:block;font-size:14px;color:#4a5668;margin:10px 0 4px}summary{font-weight:700}
+</style></head><body>
+<header><span>자재창고 스캔</span><span id="who" style="font-weight:400;font-size:14px"></span></header>
+<div id="cam">
+ <video id="v" playsinline muted></video><div id="frame"></div><div id="camMsg">카메라 준비 중…</div>
+ <label class="pic" for="photo">📷 사진으로</label><input id="photo" type="file" accept="image/*" capture="environment" hidden>
+ <div id="nocam" hidden><div id="nocamMsg"></div><a id="secure" href="#" hidden>보안 연결로 열기 (연속 스캔)</a></div>
+</div>
+<main>
+<div id="msg" role="alert"></div>
+<div id="empty" class="card"><b>위 사각형 안에 QR을 비추세요</b>
+ <div class="row" style="margin-top:8px"><input id="manual" inputmode="numeric" placeholder="QR이 안 되면 품목코드"><button class="btn" id="find" style="flex:0 0 80px;padding:11px;font-size:16px">조회</button></div></div>
+<div id="work" hidden>
+ <div id="warn" class="warn" hidden></div>
+ <div class="card"><h1 id="name"></h1><div class="sub" id="meta"></div>
+  <div class="row" style="margin-top:8px;align-items:flex-end"><div style="flex:1"><div class="sub">자재창고 현재고</div><div class="stock" id="stock"></div></div>
+  <div style="flex:1"><div class="sub">적재위치</div><div class="stock" id="loc"></div></div></div>
+  <button id="setloc" class="btn o" style="margin-top:8px;padding:8px;font-size:15px">위치 변경</button></div>
+ <div class="card" id="movecard">
+  <div class="seg" id="type"><button data-v="OUT">출고 (이관)</button><button data-v="IN">입고</button></div>
+  <div id="destbox"><label class="l">받는 창고</label><div class="seg" id="dest"><button data-v="생산창고">생산</button><button data-v="물류창고">물류</button><button data-v="외부창고">외부</button></div></div>
+  <div id="boxbox"><label class="l" id="boxlabel"></label><div class="step"><button type="button" data-t="box" data-d="-1">−</button><input id="box" type="number" min="0" step="any" inputmode="decimal"><button type="button" data-t="box" data-d="1">＋</button></div></div>
+  <label class="l" id="eachlabel"></label><div class="step"><button type="button" data-t="each" data-d="-1">−</button><input id="each" type="number" min="0" step="any" inputmode="decimal"><button type="button" data-t="each" data-d="1">＋</button></div>
+  <p style="margin:10px 0">처리 수량: <b id="total">0</b></p>
+  <button class="btn" id="go">처리하기</button><button class="btn o" id="back">지우기</button></div>
+ <details class="card"><summary>최근 이력</summary><div id="hist" class="sub"></div></details>
+</div>
+</main>
+<script src="jsQR.js"></script><script src="config.js"></script><script src="common.js"></script><script>
+let item=null,lot='',labelPer=0,type='OUT',dest='',req,stream=null,lastKey='',lastSeen=0,lastBad='';
+const per=()=>labelPer||(item&&item.per)||0;
+function showWho(){const u=me();if(!u)return;$('who').textContent=u.name+' · ';const a=el('a','로그아웃');a.href='#';a.style.color='#bfe3ff';a.onclick=e=>{e.preventDefault();logout()};$('who').append(a);$('movecard').hidden=!can('worker');$('setloc').hidden=!can('worker')}
+function msg(t,ok){const m=$('msg');m.textContent=t||'';m.className=t?(ok?'ok':'err'):'';if(t)scrollTo(0,0)}
+function press(box,v){for(const b of $(box).children)b.setAttribute('aria-pressed',b.dataset.v===v)}
+function total(){return Math.round(((+$('box').value||0)*per()+(+$('each').value||0))*1000)/1000}
+function refresh(){press('type',type);press('dest',dest);$('destbox').hidden=type!=='OUT';
+ $('total').textContent=fmt(total())+' '+item.unit;$('go').textContent=type==='OUT'?'출고 처리':'입고 처리'}
+function show(){
+ $('name').textContent=item.name;
+ $('meta').textContent=[item.code,item.cat,item.spec,per()?`1${item.pack||'박스'} ${fmt(per())} ${item.unit}`:'',lot?'LOT '+lot:''].filter(Boolean).join(' · ');
+ $('stock').textContent=fmt(item.qty)+' '+item.unit+(item.safety&&item.qty<=item.safety?' ⚠':'');$('loc').textContent=item.loc||'미등록';
+ const T={OUT:'출고',IN:'입고',INIT:'기초재고',CANCEL:'취소',LOC:'위치변경'};
+ $('hist').replaceChildren(...(item.history.length?item.history:[null]).map(h=>el('div',h?`${h.ts.slice(5,16)} ${T[h.type]} ${h.type==='LOC'?h.dest:fmt(h.delta)+' '+(h.dest||'')} · ${h.worker}${h.canceled?' (취소됨)':''}`:'이력 없음')));
+ const blocked=item.disc?'단종 처리된 품목입니다. 출고·입고할 수 없습니다.':item.qr_void?'삭제(사용중지)된 QR입니다. 이 라벨은 사용할 수 없습니다.':'';
+ $('warn').hidden=!blocked;$('warn').textContent=blocked;$('go').disabled=!!blocked}
+function clearItem(){item=null;$('work').hidden=true;$('empty').hidden=false;$('manual').value=''}
+async function open_(code,qty,l){
+ msg('');try{await login();var d=await api('/api/item?code='+encodeURIComponent(code)+'&q='+encodeURIComponent(qty||'')+'&l='+encodeURIComponent(l||''))}catch(e){return msg(e.message)}
+ item=d;labelPer=+qty||0;lot=l||'';type='OUT';dest='';req=Date.now()+'-'+Math.random().toString(36).slice(2);
+ show();$('box').value=$('each').value='';$('boxbox').hidden=!per();
+ $('boxlabel').textContent=`${item.pack||'박스'} 수 (1${item.pack||'박스'} = ${fmt(per())} ${item.unit})`;
+ $('eachlabel').textContent=per()?`낱개 (${item.unit})`:`수량 (${item.unit})`;
+ $('empty').hidden=true;$('work').hidden=false;refresh()}
+function parseQR(t){
+ if(t.startsWith('WMS1|')){const p=t.split('|');return p[1]?[p[1],p[2],p[3]]:null}
+ try{const u=new URL(t);if((u.pathname.endsWith('/scan.html')||u.pathname==='/m')&&u.searchParams.get('c'))return ['c','q','l'].map(k=>u.searchParams.get(k)||'')}catch(e){}
+ return null}
+// ---- 연속 카메라 스캔 ----
+const v=$('v'),cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+function camMsg(t){$('camMsg').textContent=t}
+async function noCam(t){v.hidden=true;$('frame').hidden=$('camMsg').hidden=true;$('nocam').hidden=false;$('nocamMsg').textContent=t;
+}
+async function startCam(){
+ if(stream)return;
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return noCam('이 브라우저에서는 카메라를 연속으로 쓸 수 없습니다. 크롬이나 삼성 인터넷에서 열어 보세요. (지금도 "사진으로"는 쓸 수 있습니다)');
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false});
+  v.srcObject=stream;await v.play();camMsg('QR을 사각형 안에 비추세요');loop()}
+ catch(e){stream=null;noCam('카메라를 켤 수 없습니다 ('+(e.name==='NotAllowedError'?'카메라 권한을 허용하세요':e.message)+')')}}
+function stopCam(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+function loop(){
+ if(!stream)return;
+ if(v.videoWidth){const s=Math.min(1,720/v.videoWidth);cv.width=Math.round(v.videoWidth*s);cv.height=Math.round(v.videoHeight*s);
+  cx.drawImage(v,0,0,cv.width,cv.height);
+  const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height,{inversionAttempts:'dontInvert'});
+  if(r&&r.data)onCode(r.data)}
+ setTimeout(loop,150)}
+function onCode(t){
+ const p=parseQR(t);
+ if(!p){if(t!==lastBad){lastBad=t;camMsg('이 시스템의 QR이 아닙니다')}return}
+ const key=p.join('|'),now=Date.now(),same=key===lastKey&&now-lastSeen<1500;lastSeen=now;
+ if(same)return;lastKey=key;
+ if(navigator.vibrate)navigator.vibrate(60);
+ if(item&&total()>0&&!confirm('입력 중인 수량이 있습니다. 새 품목으로 바꿀까요?'))return;
+ camMsg('읽음: '+p[0]);open_(...p)}
+document.addEventListener('visibilitychange',()=>document.hidden?stopCam():startCam());
+// ---- 조작 ----
+$('type').onclick=e=>{if(e.target.dataset.v){type=e.target.dataset.v;refresh()}};
+$('dest').onclick=e=>{if(e.target.dataset.v){dest=e.target.dataset.v;refresh()}};
+document.addEventListener('click',e=>{const b=e.target.closest('button[data-t]');if(!b)return;
+ const i=$(b.dataset.t);i.value=Math.round(Math.max(0,(+i.value||0)+(+b.dataset.d))*1000)/1000;refresh()});
+$('box').oninput=$('each').oninput=refresh;
+$('back').onclick=()=>{msg('');clearItem()};
+$('find').onclick=()=>{const c=$('manual').value.trim();if(c)open_(c)};
+$('setloc').onclick=async()=>{
+ const x=prompt('적재위치 (예: A-01-03)',item.loc||'');if(x===null)return;
+ try{await api('/api/loc',{code:item.code,loc:x,worker});item=await api('/api/item?code='+encodeURIComponent(item.code)+'&q='+(labelPer||'')+'&l='+encodeURIComponent(lot));show();msg('✔ 적재위치를 저장했습니다',true)}catch(e){msg(e.message)}};
+async function decode(file){
+ const img=new Image();img.src=URL.createObjectURL(file);await img.decode();
+ try{for(const max of [1200,800,2000,500]){const s=Math.min(1,max/Math.max(img.width,img.height));
+  cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);cx.drawImage(img,0,0,cv.width,cv.height);
+  const r=jsQR(cx.getImageData(0,0,cv.width,cv.height).data,cv.width,cv.height);if(r&&r.data)return r.data}}finally{URL.revokeObjectURL(img.src)}
+ return null}
+$('photo').onchange=async()=>{const f=$('photo').files[0];$('photo').value='';if(!f)return;msg('읽는 중…',true);
+ let t;try{t=await decode(f)}catch(e){t=null}
+ if(!t)return msg('QR을 읽지 못했습니다. QR이 크게 나오도록 다시 찍어주세요');
+ const p=parseQR(t);if(!p)return msg('이 시스템의 QR이 아닙니다');open_(...p)};
+$('go').onclick=async()=>{
+ const q=total();
+ if(type==='OUT'&&!dest)return msg('받는 창고를 선택하세요');
+ if(!(q>0))return msg('수량을 확인하세요');
+ if(!confirm(`${item.name}\n${type==='OUT'?'자재창고 → '+dest:'자재창고 입고'}\n${fmt(q)} ${item.unit}`))return;
+ $('go').disabled=true;
+ try{await login();const r=await api('/api/move',{code:item.code,type,dest,qty:q,lot,q:labelPer,req});
+  msg(`✔ 처리 완료: ${item.name} ${fmt(q)} ${item.unit} · 남은 재고 ${fmt(r.after)}`,true);clearItem()}
+ catch(e){msg(e.message+(e.net?' (다시 눌러도 중복 처리되지 않습니다)':''))}
+ finally{$('go').disabled=false}};
+const start=parseQR(location.href);
+login().then(()=>{showWho();if(start){history.replaceState(null,'',location.pathname);open_(...start)}return startCam()}).catch(()=>{});
+</script></body></html>

@@ -1,0 +1,36 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>사용자 관리</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;font-size:18px;font-weight:700}
+main{padding:16px 20px;max-width:900px;margin:0 auto;display:grid;gap:16px}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px;min-width:0}h2{font-size:15px;margin:0 0 10px}
+table{width:100%;border-collapse:collapse}th,td{padding:6px 10px;border-bottom:1px solid #e6eaf0;text-align:left}th{background:#eef1f6}
+input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit;width:100%}label{display:block;font-size:13px;color:#4a5668}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}button{padding:8px 14px;border:1px solid #1f3a5f;border-radius:6px;background:#1f3a5f;color:#fff;font:inherit;cursor:pointer}button.s{background:#fff;color:#1f3a5f;padding:3px 10px}
+tr.off td{color:#98a1b0}
+</style></head><body>
+<header>사용자 관리</header>
+<main>
+<section><h2>권한 안내</h2><table><tr><th>권한</th><th>할 수 있는 일</th></tr>
+<tr><td>관리자</td><td>모든 기능. 사용자 관리, QR 만들기·삭제, 단종, 기초재고 등록, 이력 취소, 안전재고 설정</td></tr>
+<tr><td>작업자</td><td>휴대폰 스캔 출고·입고, 적재위치 변경, 재고·이력 조회</td></tr>
+<tr><td>조회</td><td>재고 현황과 입출고 이력 보기만 가능</td></tr></table></section>
+<section><h2>사용자 목록</h2><table><thead><tr><th>아이디</th><th>이름</th><th>권한</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></section>
+<section><h2 id="ft">사용자 추가 / 수정</h2><form id="f"><div class="g">
+<label>아이디<input id="uid" required autocapitalize="off"></label><label>이름<input id="uname" required></label>
+<label>권한<select id="urole"><option value="worker">작업자</option><option value="viewer">조회</option><option value="admin">관리자</option></select></label>
+<label>비밀번호 (수정 시 비워두면 유지)<input id="upw" type="password" autocomplete="new-password"></label>
+<label>사용<select id="uact"><option value="1">사용</option><option value="0">정지</option></select></label></div>
+<p><button>저장</button> <span id="msg" style="color:#b3261e"></span></p></form></section>
+</main>
+<script src="config.js"></script><script src="common.js"></script><script src="nav.js"></script><script>
+let U=[];
+function render(){$('rows').replaceChildren(...U.map(u=>{const tr=el('tr');if(!u.active)tr.className='off';
+ const b=el('button','수정','s');b.onclick=()=>{$('uid').value=u.id;$('uid').readOnly=true;$('uname').value=u.name;$('urole').value=u.role;$('uact').value=u.active;$('upw').value='';$('ft').textContent='사용자 수정: '+u.id;scrollTo(0,document.body.scrollHeight)};
+ const td=el('td');td.append(b);tr.append(el('td',u.id),el('td',u.name),el('td',ROLE_KO[u.role]),el('td',u.active?'사용':'정지'),td);return tr}))}
+async function load(){U=await api('/api/users');render()}
+$('f').onsubmit=async e=>{e.preventDefault();$('msg').textContent='';
+ try{await api('/api/user/save',{id:$('uid').value,name:$('uname').value,role:$('urole').value,pw:$('upw').value,active:+$('uact').value});
+  $('f').reset();$('uid').readOnly=false;$('ft').textContent='사용자 추가 / 수정';await load()}catch(err){$('msg').textContent=err.message}};
+login(true).then(load).catch(e=>{document.querySelector('main').textContent=e.message});
+</script></body></html>

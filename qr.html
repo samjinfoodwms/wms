@@ -1,0 +1,53 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QR 관리</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;font-size:18px;font-weight:700}
+main{padding:16px 20px;max-width:1400px;margin:0 auto}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px;min-width:0}
+.filters{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap;align-items:center}input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
+.scroll{overflow:auto;max-height:75vh}table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:6px 10px;border-bottom:1px solid #e6eaf0;text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#eef1f6}
+td.n,th.n{text-align:right}tr.off td{color:#98a1b0}tr.off svg{opacity:.3}td svg{width:56px;height:56px;display:block}
+button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:pointer;font:inherit;padding:3px 10px;margin-right:4px}
+.tag{border-radius:10px;padding:1px 8px;font-size:12px;background:#e3f4e8}.tag.off{background:#fdeceb}
+#printarea{display:none;flex-wrap:wrap;gap:3mm}
+.lb{width:90mm;height:50mm;border:1px solid #000;padding:3mm;display:flex;gap:3mm;background:#fff;color:#000;overflow:hidden;break-inside:avoid}
+.lb svg{width:34mm;height:34mm;flex:none;align-self:center}.lb div{min-width:0;font-size:9pt;line-height:1.35;word-break:break-all;align-self:center}.lb b{display:block;font-size:11.5pt;line-height:1.25;margin-bottom:1mm}
+@media print{@page{margin:8mm}body{background:#fff}body>*:not(#printarea){display:none!important}body{padding-left:0!important}#printarea{display:flex}}
+</style></head><body>
+<header>QR 관리</header>
+<main><section>
+<p style="margin-top:0">QR 라벨 만들기에서 만든 QR이 여기에 등록됩니다. <b>삭제</b>하면 그 QR은 스캔해도 출고·입고가 되지 않습니다(복구 가능). 단종 품목은 <b>품목 단종</b>으로 그 품목의 QR을 한 번에 삭제합니다.</p>
+<div class="filters"><input id="q" placeholder="품목코드·품목명·LOT 검색"><select id="st"><option value="0">사용 중</option><option value="1">삭제됨</option><option value="">전체</option></select><span id="count"></span></div>
+<div class="scroll"><table><thead><tr><th>QR</th><th>품목코드</th><th>품목명</th><th class="n">입수량</th><th>LOT</th><th>상태</th><th>등록일</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+</section></main>
+<div id="printarea"></div>
+<script src="qrcode.js"></script><script src="config.js"></script><script src="common.js"></script><script src="nav.js"></script><script>
+qrcode.stringToBytes=qrcode.stringToBytesFuncs['UTF-8'];
+let BASE='',D=[];
+const url=r=>BASE+'?c='+encodeURIComponent(r.code)+(r.per?'&q='+r.per:'')+(r.lot?'&l='+encodeURIComponent(r.lot):'');
+function svg(r){const q=qrcode(0,'M');q.addData(url(r),'Byte');q.make();return q.createSvgTag({cellSize:4,margin:8,scalable:true})}
+function btn(t,f){const b=el('button',t,'s');b.onclick=()=>f().catch(e=>{if(e.message!=='취소')alert(e.message)});return b}
+function render(){
+ const k=$('q').value.trim().toLowerCase(),st=$('st').value;
+ const r=D.filter(x=>(st===''||String(x.void)===st)&&(!k||(x.code+' '+x.name+' '+x.lot).toLowerCase().includes(k)));
+ $('count').textContent=r.length+'개';
+ $('rows').replaceChildren(...r.map(x=>{const tr=el('tr');if(x.void)tr.className='off';
+  const q=el('td');q.innerHTML=svg(x);
+  const st=el('td');st.append(el('span',x.void?'삭제됨':'사용 중','tag'+(x.void?' off':'')));if(x.disc)st.append(el('span',' 단종'));
+  const act=el('td');
+  if(!x.void)act.append(btn('인쇄',async()=>print(x)));
+  act.append(btn(x.void?'복구':'삭제',async()=>{await login(true);if(!x.void&&!confirm(x.name+' QR을 삭제할까요? 붙어 있는 라벨은 사용할 수 없게 됩니다.'))return;await api('/api/qr/void',{id:x.id,void:x.void?0:1});await load()}));
+  act.append(btn(x.disc?'단종 해제':'품목 단종',async()=>{await login(true);
+   if(!x.disc&&!confirm(x.name+' 품목을 단종 처리하고 이 품목의 QR을 모두 삭제할까요?'))return;
+   await api('/api/item/disc',{code:x.code,disc:x.disc?0:1});await load()}));
+  tr.append(q,el('td',x.code),el('td',x.name),el('td',x.per?fmt(x.per)+' '+x.unit:'','n'),el('td',x.lot),st,el('td',x.created.slice(0,10)),act);return tr}))}
+async function print(x){const n=Math.floor(+prompt('인쇄할 라벨 매수',1));if(!(n>=1&&n<=200))return;
+ const box=$('printarea');box.replaceChildren();
+ for(let i=0;i<n;i++){const l=el('article');l.className='lb';l.innerHTML=svg(x);const d=el('div');
+  d.append(el('b',x.name),el('div',`코드 ${x.code} · ${x.cat||''}`),el('div',x.per?`${x.pack||'박스'} 입수 ${fmt(x.per)} ${x.unit}`:`단위 ${x.unit}`));if(x.lot)d.append(el('div','LOT '+x.lot));l.append(d);box.append(l)}
+ window.print()}
+async function load(){D=await api('/api/qrs');render()}
+$('q').oninput=$('st').onchange=render;
+login(true).then(async()=>{BASE=scanUrl();await load()}).catch(e=>{document.querySelector('main').textContent=e.message});
+</script></body></html>
