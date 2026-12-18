@@ -5,6 +5,7 @@ const MENU=[
   {name:'모바일 스캔',href:'scan.html',min:'worker'},
   {name:'QR 라벨 만들기',href:'index.html#label',min:'admin'},
   {name:'QR 관리',href:'index.html#qr',min:'admin'},
+  {name:'BOM 관리',href:'index.html#bom',min:'viewer'},
   {name:'기초재고 등록',href:'index.html#upload',min:'admin'},
   {name:'사용자 관리',href:'index.html#users',min:'admin'},
 ];

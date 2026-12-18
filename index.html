@@ -39,6 +39,7 @@ button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:point
 <p><button class="s" id="apply" disabled>반영하기</button></p></section></div>
 <div data-view="label" class="view" hidden><iframe data-src="label.html?embed=1" title="QR 라벨 만들기"></iframe></div>
 <div data-view="qr" class="view" hidden><iframe data-src="qr.html?embed=1" title="QR 관리"></iframe></div>
+<div data-view="bom" class="view" hidden><iframe data-src="bom.html?embed=1" title="BOM 관리"></iframe></div>
 <div data-view="users" class="view" hidden><iframe data-src="users.html?embed=1" title="사용자 관리"></iframe></div>
 </main>
 <script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="xlsx.js"></script><script src="nav.js"></script><script>
@@ -88,8 +89,8 @@ $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('apply').
 $('sheet').onchange=info;
 $('apply').onclick=async()=>{if(!confirm('선택한 시트의 수량으로 현재고를 바꿉니다. 진행할까요?'))return;$('apply').disabled=true;
  try{await login(true);const r=await api('/api/stock/apply',{rows:sheets[$('sheet').value].rows});alert(r.apply+'개 품목을 반영했습니다');$('file').value='';$('sheetbox').hidden=true;await load();location.hash='stock'}catch(e){alert(e.message);$('apply').disabled=false}};
-const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',users:'사용자 관리'};
-const FRAME_REFRESH={label:'loadItems',qr:'load',users:'load'};
+const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',bom:'BOM 관리',users:'사용자 관리'};
+const FRAME_REFRESH={label:'loadItems',qr:'load',bom:'load',users:'load'};
 // 관리자 전용 화면은 한 번 열어 둔 채 숨기기만 하므로 탭을 옮겨도 다시 불러오지 않습니다
 function frameOf(v){return document.querySelector('[data-view="'+v+'"] iframe')}
 function ensureFrame(v){const f=frameOf(v);if(f&&!f.getAttribute('src')){f.onload=()=>{f.dataset.t=Date.now()};f.src=f.dataset.src}return f}
@@ -98,7 +99,7 @@ function view(){const h=location.hash.slice(1);let v=TITLES[h]?h:'stock';if(!can
  $('title').textContent=TITLES[v];$('csv').hidden=v!=='stock';$('refresh').hidden=$('live').hidden=!['stock','history'].includes(v);
  if(FRAME_REFRESH[v]){const f=ensureFrame(v);
   if(f.dataset.t&&Date.now()-f.dataset.t>3000){try{f.contentWindow[FRAME_REFRESH[v]]();f.dataset.t=Date.now()}catch(e){}}}}
-function preload(){if(!can('admin'))return;let k=0;const q=['label','qr','users'];
+function preload(){let k=0;const q=can('admin')?['label','qr','bom','users']:['bom'];
  const next=()=>{if(k>=q.length)return;const f=ensureFrame(q[k++]);let done=false;const go=()=>{if(!done){done=true;next()}};f.addEventListener('load',go);setTimeout(go,8000)};next()}
 addEventListener('hashchange',view);view();
 login().then(()=>{view();preload();return reload()}).catch(()=>{$('live').textContent='새로고침 후 비밀번호를 입력하세요'});

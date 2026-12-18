@@ -1,0 +1,114 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BOM 관리</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;font-size:18px;font-weight:700}
+main{padding:16px 20px;max-width:1400px;margin:0 auto;display:grid;gap:14px}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px;min-width:0}h2{font-size:15px;margin:0 0 10px}
+input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
+button{padding:7px 14px;border:1px solid #1f3a5f;border-radius:6px;background:#fff;color:#1f3a5f;font:inherit;font-weight:700;cursor:pointer}button.p{background:#1f3a5f;color:#fff}button:disabled{opacity:.5}
+.top{display:flex;gap:14px;align-items:center;flex-wrap:wrap}.top .st{flex:1;min-width:240px}.muted{color:#6a7587;font-size:13px}
+.tabs{display:flex;gap:6px}.tabs button{border-radius:16px;font-weight:400}.tabs button.on{background:#1f3a5f;color:#fff}
+.two{display:grid;grid-template-columns:340px 1fr;gap:14px}@media(max-width:900px){.two{grid-template-columns:1fr}}
+.list{max-height:62vh;overflow:auto;border:1px solid #e6eaf0;border-radius:8px;margin-top:8px}
+.list div{padding:6px 10px;border-bottom:1px solid #eef1f6;cursor:pointer}.list div:hover{background:#f3f7fd}.list div.on{background:#dfeaf8}
+.badge{font-size:11px;border-radius:9px;padding:0 7px;background:#e9edf3;margin-left:4px}
+.scroll{overflow:auto;max-height:55vh}table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:5px 10px;border-bottom:1px solid #e6eaf0;text-align:left}th{position:sticky;top:0;background:#eef1f6}td.n,th.n{text-align:right}
+tr.short td{background:#fdeceb}tr.grp td{background:#f4f6fa;font-weight:700}.lv{color:#98a1b0}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chips button{padding:2px 10px;font-weight:400;border-radius:12px}.chips button.on{background:#1f3a5f;color:#fff}
+details{margin-top:10px}summary{cursor:pointer;font-weight:700}.warn{color:#8a5a00;font-size:13px}
+</style></head><body>
+<header>BOM 관리</header>
+<main>
+<section><div class="top"><div class="st"><b>등록된 BOM</b> <span id="stat" class="muted">불러오는 중…</span><div id="warns" class="warn"></div></div>
+<input type="file" id="file" accept=".xlsx" hidden><button class="p" id="up" hidden>BOM 업로드</button></div>
+<div class="muted" id="upmsg" style="margin-top:6px"></div></section>
+<section><div class="tabs"><button class="on" data-t="p">제품별 소요량 전개</button><button data-t="m">자재 사용처</button></div>
+<div class="two" style="margin-top:12px"><div><input id="q" placeholder="코드 또는 이름 검색" style="width:100%"><div class="list" id="list"></div></div>
+<div id="detail"><p class="muted">왼쪽에서 품목을 선택하세요.</p></div></div></section>
+</main>
+<script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="bom.js"></script><script src="nav.js"></script><script>
+let IDX=null,META=null,ITEMS={},TAB='p',SEL=null,GROUP='전체';
+const f3=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:3});
+async function load(){
+  const d=await api('/api/bom');META=d.meta;IDX=BOM.build(d.rows);
+  $('stat').textContent=d.rows.length?`모품목 ${IDX.parents.length}개 · 구성 ${d.rows.length}행 · 마지막 업로드 ${META?META.at+' '+META.by:'-'}`:'아직 업로드된 BOM이 없습니다';
+  renderList();if(SEL)show(SEL);
+  api('/api/items').then(l=>{ITEMS={};l.forEach(i=>ITEMS[i.code]=i);checks();if(SEL)show(SEL)}).catch(()=>{});
+}
+function checks(){
+  if(!IDX)return;const w=[];
+  const miss=[...IDX.byC.values()].filter(c=>!IDX.byP.has(c.code)&&!ITEMS[c.code]&&Object.keys(ITEMS).length);
+  if(miss.length)w.push(`WMS 품목마스터에 없는 자재 ${miss.length}개 (예: ${miss.slice(0,3).map(c=>c.code).join(', ')})`);
+  const nob=[...IDX.byC.values()].filter(c=>c.type==='반제품'&&!IDX.byP.has(c.code));
+  if(nob.length)w.push(`BOM이 없는 반제품 ${nob.length}개`);
+  $('warns').textContent=w.join(' · ');
+}
+// ----- 업로드 -----
+$('up').onclick=()=>$('file').click();
+$('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('upmsg').textContent='파일을 읽는 중…';
+  try{await login(true);const r=await BOM.parseBom(f);
+    const ps=new Set(r.rows.map(x=>x[2]));
+    $('upmsg').textContent='';
+    const msg=`시트 '${r.sheet}': 구성 ${r.rows.length}행, 모품목 ${ps.size}개\n`+(r.warns.length?r.warns.join('\n')+'\n':'')+'\n지금 등록된 BOM 전체를 이 파일 내용으로 교체합니다. 진행할까요?';
+    if(!confirm(msg)){$('file').value='';return}
+    $('upmsg').textContent='서버에 저장하는 중…';
+    const m=await api('/api/bom/apply',{rows:r.rows});$('file').value='';$('upmsg').textContent=`저장했습니다 (${m.rows}행, 모품목 ${m.parents}개)`;await load()}
+  catch(e){$('file').value='';$('upmsg').textContent='';alert(e.message)}};
+// ----- 목록 -----
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{TAB=b.dataset.t;SEL=null;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));$('q').value='';$('detail').innerHTML='<p class="muted">왼쪽에서 품목을 선택하세요.</p>';renderList()});
+$('q').oninput=()=>renderList();
+function renderList(){const L=$('list');L.textContent='';if(!IDX)return;
+  const k=$('q').value.trim().toLowerCase();
+  const src=TAB==='p'?IDX.parents.map(p=>({code:p.code,name:p.name,type:p.type})):[...IDX.byC.values()].filter(c=>!IDX.byP.has(c.code)).map(c=>({code:c.code,name:c.name,type:c.type}));
+  const r=src.filter(x=>!k||(x.code+' '+x.name).toLowerCase().includes(k)).slice(0,150);
+  if(!r.length){L.append(el('div','결과가 없습니다'));return}
+  for(const x of r){const d=el('div',x.code+' · '+x.name);d.append(el('span',x.type||'','badge'));if(x.code===SEL)d.className='on';d.onclick=()=>{SEL=x.code;renderList();show(x.code)};L.append(d)}}
+function show(code){TAB==='p'?showProduct(code):showMaterial(code)}
+// ----- 제품 전개 -----
+function showProduct(code){const p=IDX.byP.get(code);if(!p)return;const D=$('detail');
+  const qty0=Number(D.dataset.code===code&&D.dataset.qty?D.dataset.qty:p.pqty);
+  D.dataset.code=code;D.dataset.qty=qty0;
+  D.innerHTML='';
+  const h=el('div');h.innerHTML=`<h2 style="margin:0">${esc(p.code)} · ${esc(p.name)} <span class="badge">${esc(p.type)}</span></h2><div class="muted">${esc(p.spec)} · 기준 생산량 ${f3(p.pqty)} ${esc(p.unit)} · Rev ${esc(p.rev)} (적용 ${esc(p.start)})</div>`;
+  const row=el('div');row.style.cssText='margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap';
+  const inp=el('input');inp.type='number';inp.min='0';inp.step='any';inp.value=qty0;inp.style.width='140px';
+  row.append(el('span','생산 수량'),inp,el('span',p.unit));
+  const body=el('div');D.append(h,row,body);
+  const draw=()=>{const q=Number(inp.value);D.dataset.qty=q;body.textContent='';if(!(q>=0)){body.textContent='수량을 확인하세요';return}
+    const e=BOM.explode(IDX,code,q);
+    // 1단계
+    const t1=el('table');t1.innerHTML='<thead><tr><th>자품목</th><th>구분</th><th class="n">소요량</th><th>단위</th><th class="n">Loss(%)</th></tr></thead>';
+    const tb=el('tbody');for(const r of p.rows){const tr=el('tr');tr.append(el('td',r.ccode+' · '+r.cname),el('td',r.ctype),el('td',f3(q*r.req/p.pqty),'n'),el('td',r.cunit),el('td',f3(r.loss),'n'));tb.append(tr)}t1.append(tb);
+    const s1=el('details');s1.open=true;s1.append(el('summary','1단계 구성 ('+p.rows.length+'개)'),Object.assign(el('div'),{className:'scroll'}));s1.lastChild.append(t1);
+    // 자재 합계
+    const types=['전체',...new Set(e.leaves.map(l=>l.type))];
+    const s2=el('details');s2.open=true;s2.append(el('summary','자재별 합계 (반제품·배합은 풀어서 계산)'));
+    const chips=el('div');chips.className='chips';
+    const wrap=el('div');wrap.className='scroll';
+    const drawT=()=>{chips.textContent='';for(const t of types){const b=el('button',t);b.className=t===GROUP?'on':'';b.onclick=()=>{GROUP=t;drawT()};chips.append(b)}
+      wrap.textContent='';const t=el('table');t.innerHTML='<thead><tr><th>자재</th><th>구분</th><th class="n">필요량</th><th>단위</th><th class="n">WMS 현재고</th></tr></thead>';
+      const b=el('tbody');for(const l of e.leaves.filter(l=>GROUP==='전체'||l.type===GROUP).sort((a,b)=>a.type<b.type?-1:a.type>b.type?1:b.qty-a.qty)){
+        const it=ITEMS[l.code],tr=el('tr');const short=it&&it.unit===l.unit&&it.qty<l.qty;if(short)tr.className='short';
+        tr.append(el('td',l.code+' · '+l.name),el('td',l.type),el('td',f3(l.qty),'n'),el('td',l.unit),el('td',it?f3(it.qty)+' '+it.unit+(short?' (부족)':''):'-','n'));b.append(tr)}
+      t.append(b);wrap.append(t)};
+    drawT();s2.append(chips,wrap);
+    // 트리
+    const s3=el('details');s3.append(el('summary','전개 트리 ('+e.tree.length+'행)'));const tw=el('div');tw.className='scroll';
+    const t3=el('table');const b3=el('tbody');for(const n of e.tree){const tr=el('tr');tr.append(el('td','　'.repeat(n.level)+(n.level?'└ ':'')+n.code+' · '+n.name),el('td',n.type),el('td',f3(n.qty),'n'),el('td',n.unit));b3.append(tr)}t3.append(b3);tw.append(t3);s3.append(tw);
+    body.append(s1,s2,s3);if(e.warns.length)body.append(Object.assign(el('div',e.warns.join(' / ')),{className:'warn'}))};
+  inp.oninput=draw;draw()}
+// ----- 자재 사용처 -----
+function showMaterial(code){const c=IDX.byC.get(code);const w=BOM.whereUsed(IDX,code);const D=$('detail');D.dataset.code='';
+  D.innerHTML=`<h2 style="margin:0">${esc(code)} · ${esc(c.name)} <span class="badge">${esc(c.type)}</span></h2><div class="muted">${esc(c.spec)} · ${esc(c.unit)}</div>`;
+  const a=el('details');a.open=true;a.append(el('summary','완제품 기준 사용처 ('+w.finals.length+'개 제품, 제품 1'+'단위당 소요량)'));
+  const t=el('table');t.innerHTML='<thead><tr><th>제품</th><th class="n">1단위당 소요</th><th>단위</th></tr></thead>';const b=el('tbody');
+  for(const x of w.finals.sort((p,q)=>q.qty-p.qty)){const tr=el('tr');tr.append(el('td',x.pcode+' · '+x.pname),el('td',f3(x.qty),'n'),el('td',x.unit));b.append(tr)}t.append(b);
+  const sc=el('div');sc.className='scroll';sc.append(t);a.append(sc);
+  const d=el('details');d.append(el('summary','직접 사용하는 BOM ('+w.direct.length+'개, 반제품 포함)'));
+  const t2=el('table');t2.innerHTML='<thead><tr><th>모품목</th><th>구분</th><th class="n">기준량당 소요</th></tr></thead>';const b2=el('tbody');
+  for(const x of w.direct){const tr=el('tr');tr.append(el('td',x.pcode+' · '+x.pname),el('td',x.ptype),el('td',f3(x.req)+' '+x.cunit+' / '+f3(x.pqty)+' '+x.punit,'n'));b2.append(tr)}t2.append(b2);
+  const sc2=el('div');sc2.className='scroll';sc2.append(t2);d.append(sc2);D.append(a,d)}
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+login().then(()=>{$('up').hidden=!can('admin');return load()}).catch(e=>{$('stat').textContent=e.message});
+</script></body></html>
