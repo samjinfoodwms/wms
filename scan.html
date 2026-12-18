@@ -64,7 +64,7 @@ function show(){
  $('name').textContent=item.name;
  $('meta').textContent=[item.code,item.cat,item.spec,per()?`1${item.pack||'박스'} ${fmt(per())} ${item.unit}`:'',lot?'LOT '+lot:''].filter(Boolean).join(' · ');
  $('stock').textContent=fmt(item.qty)+' '+item.unit+(item.safety&&item.qty<=item.safety?' ⚠':'');$('loc').textContent=item.loc||'미등록';
- const T={OUT:'출고',IN:'입고',INIT:'기초재고',CANCEL:'취소',LOC:'위치변경'};
+ const T={OUT:'출고',IN:'입고',INIT:'기초재고',CANCEL:'취소',LOC:'위치변경',ADJ:'재고조정'};
  $('hist').replaceChildren(...(item.history.length?item.history:[null]).map(h=>el('div',h?`${h.ts.slice(5,16)} ${T[h.type]} ${h.type==='LOC'?h.dest:fmt(h.delta)+' '+(h.dest||'')} · ${h.worker}${h.canceled?' (취소됨)':''}`:'이력 없음')));
  const blocked=item.disc?'단종 처리된 품목입니다. 출고·입고할 수 없습니다.':item.qr_void?'삭제(사용중지)된 QR입니다. 이 라벨은 사용할 수 없습니다.':'';
  $('warn').hidden=!blocked;$('warn').textContent=blocked;$('go').disabled=!!blocked}

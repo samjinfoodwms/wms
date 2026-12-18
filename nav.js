@@ -25,7 +25,9 @@ const MENU=[
   const user=me()||u,nav=document.createElement('nav');nav.id='side';
   const t=document.createElement('b');t.textContent='자재창고 WMS';nav.append(t);
   const here=(location.pathname.split('/').pop()||'index.html')+(location.pathname.endsWith('index.html')||location.pathname.endsWith('/')?(location.hash||'#stock'):'');
-  for(const m of MENU){if(ROLE_N[user.role]<ROLE_N[m.min])continue;const a=document.createElement('a');a.href=m.href;a.textContent=m.name;if(m.href===here)a.setAttribute('aria-current','page');nav.append(a)}
+  // 모바일 스캔 메뉴는 휴대폰에서만 보입니다 (PC는 숨김). 필요하면 PC에서도 주소창에 scan.html 로 접근 가능
+  const phone=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||matchMedia('(max-width:760px)').matches;
+  for(const m of MENU){if(ROLE_N[user.role]<ROLE_N[m.min])continue;if(m.href==='scan.html'&&!phone)continue;const a=document.createElement('a');a.href=m.href;a.textContent=m.name;if(m.href===here)a.setAttribute('aria-current','page');nav.append(a)}
   const box=document.createElement('div');box.className='me';box.append(document.createTextNode(user.name+' ('+ROLE_KO[user.role]+')'));
   const b1=el('button','비밀번호 변경');b1.onclick=changePassword;const b2=el('button','로그아웃');b2.onclick=logout;box.append(b1,b2);nav.append(box);
   document.body.prepend(nav);
