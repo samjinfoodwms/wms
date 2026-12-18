@@ -16,7 +16,7 @@ th,td{padding:6px 10px;border-bottom:1px solid #e6eaf0;text-align:left}th{positi
 td.n,th.n{text-align:right}tr.low td{background:#fdeceb}tr.off td{color:#98a1b0;text-decoration:line-through}
 .filters{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
 button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:pointer;font:inherit;padding:3px 10px}
-#live{font-size:12px}dialog{border:1px solid #b9c3d2;border-radius:10px;max-width:640px;width:92%}
+#live{font-size:12px}.view iframe{width:100%;height:calc(100vh - 100px);min-height:480px;border:0;background:transparent;display:block}dialog{border:1px solid #b9c3d2;border-radius:10px;max-width:640px;width:92%}
 </style></head><body>
 <header><b id="title">재고 현황</b><span id="live">마지막 업데이트 -</span><button id="refresh" title="지금 새로 불러오기" aria-label="새로고침" style="padding:5px 9px;line-height:1"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button><button id="csv">재고 내려받기</button></header>
 <main>
@@ -37,6 +37,9 @@ button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:point
 <p>'품목코드'와 '자재창고'(또는 '수량') 열이 있는 .xlsx 파일을 선택하세요. '적재위치' 열이 있으면 위치도 함께 등록됩니다. 적힌 수량이 <b>현재고로 바뀝니다</b>(더해지지 않음). 빈 칸인 품목은 그대로 둡니다.</p>
 <input type="file" id="file" accept=".xlsx"><div id="sheetbox" hidden><p>시트 <select id="sheet"></select></p><div id="info" style="max-height:200px;overflow:auto"></div></div>
 <p><button class="s" id="apply" disabled>반영하기</button></p></section></div>
+<div data-view="label" class="view" hidden><iframe data-src="label.html?embed=1" title="QR 라벨 만들기"></iframe></div>
+<div data-view="qr" class="view" hidden><iframe data-src="qr.html?embed=1" title="QR 관리"></iframe></div>
+<div data-view="users" class="view" hidden><iframe data-src="users.html?embed=1" title="사용자 관리"></iframe></div>
 </main>
 <script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="xlsx.js"></script><script src="nav.js"></script><script>
 let D,ver,sheets;
@@ -85,9 +88,18 @@ $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('apply').
 $('sheet').onchange=info;
 $('apply').onclick=async()=>{if(!confirm('선택한 시트의 수량으로 현재고를 바꿉니다. 진행할까요?'))return;$('apply').disabled=true;
  try{await login(true);const r=await api('/api/stock/apply',{rows:sheets[$('sheet').value].rows});alert(r.apply+'개 품목을 반영했습니다');$('file').value='';$('sheetbox').hidden=true;await load();location.hash='stock'}catch(e){alert(e.message);$('apply').disabled=false}};
-function view(){const h=location.hash.slice(1),v=['history','upload'].includes(h)?h:'stock';
+const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',users:'사용자 관리'};
+const FRAME_REFRESH={label:'loadItems',qr:'load',users:'load'};
+// 관리자 전용 화면은 한 번 열어 둔 채 숨기기만 하므로 탭을 옮겨도 다시 불러오지 않습니다
+function frameOf(v){return document.querySelector('[data-view="'+v+'"] iframe')}
+function ensureFrame(v){const f=frameOf(v);if(f&&!f.getAttribute('src')){f.onload=()=>{f.dataset.t=Date.now()};f.src=f.dataset.src}return f}
+function view(){const h=location.hash.slice(1);let v=TITLES[h]?h:'stock';if(!can('admin')&&['upload','label','qr','users'].includes(v))v='stock';
  for(const e of document.querySelectorAll('.view'))e.hidden=e.dataset.view!==v;
- $('title').textContent={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록'}[v];$('csv').hidden=v!=='stock'}
+ $('title').textContent=TITLES[v];$('csv').hidden=v!=='stock';$('refresh').hidden=$('live').hidden=!['stock','history'].includes(v);
+ if(FRAME_REFRESH[v]){const f=ensureFrame(v);
+  if(f.dataset.t&&Date.now()-f.dataset.t>3000){try{f.contentWindow[FRAME_REFRESH[v]]();f.dataset.t=Date.now()}catch(e){}}}}
+function preload(){if(!can('admin'))return;let k=0;const q=['label','qr','users'];
+ const next=()=>{if(k>=q.length)return;const f=ensureFrame(q[k++]);let done=false;const go=()=>{if(!done){done=true;next()}};f.addEventListener('load',go);setTimeout(go,8000)};next()}
 addEventListener('hashchange',view);view();
-login().then(reload).catch(()=>{$('live').textContent='새로고침 후 비밀번호를 입력하세요'});
+login().then(()=>{view();preload();return reload()}).catch(()=>{$('live').textContent='새로고침 후 비밀번호를 입력하세요'});
 </script></body></html>

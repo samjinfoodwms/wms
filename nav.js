@@ -3,12 +3,14 @@ const MENU=[
   {name:'재고 현황',href:'index.html#stock',min:'viewer'},
   {name:'입출고 이력',href:'index.html#history',min:'viewer'},
   {name:'모바일 스캔',href:'scan.html',min:'worker'},
-  {name:'QR 라벨 만들기',href:'label.html',min:'admin'},
-  {name:'QR 관리',href:'qr.html',min:'admin'},
+  {name:'QR 라벨 만들기',href:'index.html#label',min:'admin'},
+  {name:'QR 관리',href:'index.html#qr',min:'admin'},
   {name:'기초재고 등록',href:'index.html#upload',min:'admin'},
-  {name:'사용자 관리',href:'users.html',min:'admin'},
+  {name:'사용자 관리',href:'index.html#users',min:'admin'},
 ];
 (async()=>{
+  // 재고 현황 페이지 안에 끼워 넣어 보여 줄 때(?embed=1)는 메뉴·상단 제목을 그리지 않습니다
+  if(new URLSearchParams(location.search).get('embed')){const c=document.createElement('style');c.textContent='header{display:none!important}body{padding-left:0!important}';document.head.append(c);return}
   const css=document.createElement('style');
   css.textContent=`body{padding-left:200px!important}
   #side{position:fixed;left:0;top:0;bottom:0;width:200px;background:#16293f;overflow:auto;z-index:5;display:flex;flex-direction:column}
