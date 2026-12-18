@@ -13,7 +13,7 @@ h2{font-size:15px;margin:0 0 10px}
 .bars i{display:block;background:#2f6db3;border-radius:3px 3px 0 0}
 .scroll{overflow:auto;max-height:520px}table{width:100%;border-collapse:collapse;white-space:nowrap}
 th,td{padding:6px 10px;border-bottom:1px solid #e6eaf0;text-align:left}th{position:sticky;top:0;background:#eef1f6}
-td.n,th.n{text-align:right}tr.low td{background:#fdeceb}tr.off td{color:#98a1b0;text-decoration:line-through}
+td.n,th.n{text-align:right}tr.low td{background:#fdeceb}td.red{color:#b3261e;font-weight:700}tr.off td{color:#98a1b0;text-decoration:line-through}
 .filters{display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap}input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
 button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:pointer;font:inherit;padding:3px 10px}
 #live{font-size:12px}.view iframe{width:100%;height:calc(100vh - 100px);min-height:480px;border:0;background:transparent;display:block}dialog{border:1px solid #b9c3d2;border-radius:10px;max-width:640px;width:92%}
@@ -24,12 +24,12 @@ button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:point
 <div class="tiles">
  <div class="tile">오늘 출고<strong id="tout">-</strong></div><div class="tile">오늘 입고<strong id="tin">-</strong></div>
  <div class="tile">재고 보유 품목<strong id="thave">-</strong></div>
- <button class="tile warn" id="tlowbtn">안전재고 이하<strong id="tlow">-</strong></button>
+ <button class="tile warn" id="tlowbtn">발주 임박<strong id="tlow">-</strong></button>
 </div>
-<section><h2>오늘 받는 창고별 출고</h2><table id="dest"></table></section>
+<section><h2>발주 임박 품목 <span id="reinfo" class="muted" style="font-weight:400"></span></h2><div class="scroll" style="max-height:300px"><table><thead><tr><th>업체명</th><th>품목코드</th><th>품목명</th><th class="n">현재고</th><th>단위</th><th class="n">월 예상 사용량</th><th class="n">회전일</th></tr></thead><tbody id="reorder"></tbody></table></div></section>
 <section><h2>품목별 재고</h2><div class="filters"><input id="q" placeholder="품목코드·품목명·위치 검색"><select id="cat"><option value="">전체 대분류</option></select>
-<select id="st"><option value="have">재고 있는 품목</option><option value="">전체 품목</option><option value="low">안전재고 이하</option></select><span id="count"></span></div>
-<div class="scroll"><table><thead><tr><th>품목코드</th><th>품목명</th><th>적재위치</th><th>대분류</th><th class="n">현재고</th><th>단위</th><th class="n">안전재고</th><th></th></tr></thead><tbody id="stock"></tbody></table></div></section>
+<select id="st"><option value="have">재고 있는 품목</option><option value="">전체 품목</option><option value="low">발주 임박 (회전일 부족)</option></select><span id="count"></span></div>
+<div class="scroll"><table><thead><tr><th>업체명</th><th>품목코드</th><th>품목명</th><th>적재위치</th><th>대분류</th><th class="n">현재고</th><th>단위</th><th>재고조정</th><th class="n">회전일</th></tr></thead><tbody id="stock"></tbody></table></div></section>
 </div>
 <div data-view="history" class="view" hidden><section><h2>입출고 이력 (최근 300건)</h2><div class="scroll"><table><thead><tr><th>일시</th><th>구분</th><th>품목명</th><th class="n">수량</th><th class="n">처리 후 재고</th><th>받는 창고</th><th>LOT</th><th>작업자</th><th></th></tr></thead><tbody id="tx"></tbody></table></div></section>
 </div>
@@ -40,28 +40,44 @@ button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:point
 <div data-view="label" class="view" hidden><iframe data-src="label.html?embed=1" title="QR 라벨 만들기"></iframe></div>
 <div data-view="qr" class="view" hidden><iframe data-src="qr.html?embed=1" title="QR 관리"></iframe></div>
 <div data-view="bom" class="view" hidden><iframe data-src="bom.html?embed=1" title="BOM 관리"></iframe></div>
+<div data-view="orders" class="view" hidden><iframe data-src="orders.html?embed=1" title="수주 · 예상 사용량"></iframe></div>
 <div data-view="users" class="view" hidden><iframe data-src="users.html?embed=1" title="사용자 관리"></iframe></div>
 </main>
-<script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="xlsx.js"></script><script src="nav.js"></script><script>
+<script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="xlsx.js"></script><script src="bom.js"></script><script src="plan.js"></script><script src="nav.js"></script><script>
 let D,ver,sheets;
 const TYPE={OUT:'출고',IN:'입고',INIT:'기초재고',CANCEL:'취소',LOC:'위치변경',ADJ:'재고조정'};
-const low=i=>i.safety>0&&i.qty<=i.safety;
+// 회전일 = 자재창고 현재고 ÷ (월 예상 사용량 ÷ 가동일수). 계산 근거는 '수주 · 예상 사용량' 탭의 값입니다.
+let PL={ready:false,use:new Map(),warn:35,workdays:26};
+const days=i=>PL.ready?PLAN.turnover(i.qty,PL.use.get(i.code)||0,PL.workdays):null;
+const low=i=>{if(i.disc)return false;const d=days(i);return d!==null&&d<PL.warn};
+const fd=d=>d===null?'-':d>=1000?'999+':(Math.round(d*10)/10).toLocaleString('ko-KR');
+async function loadPlan(){try{const P=await api('/api/plan');const idx=BOM.build(P.bom.rows),m=PLAN.curMonth(),c=PLAN.products(P,m),u=PLAN.usage(idx,c.list);
+  PL={ready:true,use:u.usage,warn:P.settings.warn,workdays:P.settings.workdays,empty:!(c.haveLy||c.havePm)||!P.bom.rows.length,month:m,ly:c.ly,pm:c.pm};if(D)render()}
+ catch(e){PL={ready:false,use:new Map(),warn:35,workdays:26,err:e.message};if(D)render()}}
 function row(cells,nums=[]){const tr=el('tr');cells.forEach((c,k)=>{const td=el('td',undefined,nums.includes(k)?'n':'');c instanceof Node?td.append(c):td.textContent=c;tr.append(td)});return tr}
 function btn(t,f){const b=el('button',t,'s');b.hidden=!can(t==='재고조정'||t==='취소'?'admin':t==='위치'?'worker':'viewer');b.onclick=()=>f().catch(e=>{if(e.message!=='취소')alert(e.message)});return b}
 function shown(){const k=$('q').value.trim().toLowerCase(),c=$('cat').value,s=$('st').value;
  return D.items.filter(i=>(!k||(i.code+' '+i.name+' '+(i.loc||'')).toLowerCase().includes(k))&&(!c||i.cat===c)&&(!i.disc||i.qty>0||k)&&(s!=='have'||i.qty>0||k)&&(s!=='low'||low(i)))}
 function stock(){const r=shown();$('count').textContent=`${fmt(r.length)}개`;
  $('stock').replaceChildren(...r.map(i=>{const at=el('span',(i.loc||'')+' ');at.append(btn('위치',async()=>{await login();const v=prompt(i.name+' 적재위치',i.loc||'');if(v===null)return;await api('/api/loc',{code:i.code,loc:v,worker:'PC'});await load()}));
-   const tr=row([i.code,i.name+(i.disc?' (단종)':''),at,i.cat||'',fmt(i.qty),i.unit,i.safety?fmt(i.safety):'',btn('재고조정',async()=>{
+   const dv=days(i),dtd=el('td',PL.ready?fd(dv):'…','n');if(dv!==null&&dv<PL.warn&&!i.disc)dtd.classList.add('red');
+   const tr=row([i.vendor||'',i.code,i.name+(i.disc?' (단종)':''),at,i.cat||'',fmt(i.qty),i.unit,btn('재고조정',async()=>{
    await login(true);const v=prompt(i.name+'\n현재고 '+fmt(i.qty)+' '+i.unit+' → 조정 후 수량을 입력하세요',i.qty);if(v===null)return;
    const n=Number(String(v).replace(/,/g,''));if(v.trim()===''||!isFinite(n)||n<0)return alert('0 이상의 숫자를 입력하세요');if(n===i.qty)return alert('현재고와 같습니다');
    const why=prompt('조정 사유 (예: 실사 차이, 파손)','');if(why===null)return;
    if(!confirm(i.name+'\n'+fmt(i.qty)+' → '+fmt(n)+' '+i.unit+' ('+(n-i.qty>0?'+':'')+fmt(Math.round((n-i.qty)*1000)/1000)+')\n현재고를 강제로 조정합니다. 진행할까요?'))return;
-   await api('/api/adjust',{code:i.code,qty:n,reason:why});await load()})],[4,6]);if(low(i))tr.className='low';return tr}))}
+   await api('/api/adjust',{code:i.code,qty:n,reason:why});await load()})],[5]);tr.append(dtd);if(low(i))tr.className='low';return tr}))}
+function reorder(){const B=$('reorder');
+ if(!PL.ready){B.replaceChildren(row([PL.err?'회전일을 계산하지 못했습니다: '+PL.err:'계산 중…']));$('reinfo').textContent='';return}
+ if(PL.empty){B.replaceChildren(row(['수주 데이터 또는 BOM이 없어 계산할 수 없습니다. 수주 · 예상 사용량 탭에서 수주 엑셀을 올려 주세요.']));$('reinfo').textContent='';return}
+ const L=D.items.filter(low).sort((a,b)=>days(a)-days(b));
+ $('reinfo').textContent=`회전일 ${PL.warn}일 미만 ${fmt(L.length)}개 · 기준 ${PL.month} (작년 ${PL.ly.slice(2)} · 전월 ${PL.pm.slice(2)} 중 큰 값)`;
+ B.replaceChildren(...(L.length?L:[]).slice(0,500).map(i=>{const d=days(i),tr=row([i.vendor||'',i.code,i.name,fmt(i.qty),i.unit,fmt(Math.round(PL.use.get(i.code)||0)),fd(d)],[3,5,6]);tr.lastChild.classList.add('red');return tr}));
+ if(!L.length)B.replaceChildren(row(['발주 임박 품목이 없습니다']))}
 function render(){
  $('tout').textContent=D.today.OUT+'건';$('tin').textContent=D.today.IN+'건';
- $('thave').textContent=fmt(D.items.filter(i=>i.qty>0).length);$('tlow').textContent=fmt(D.items.filter(low).length);
- $('dest').replaceChildren(...['생산창고','물류창고','외부창고'].map(d=>row([d,(D.dest[d]||0)+'건'],[1])));
+ $('thave').textContent=fmt(D.items.filter(i=>i.qty>0).length);$('tlow').textContent=PL.ready&&!PL.empty?fmt(D.items.filter(low).length):'-';
+ reorder();
  const cats=[...new Set(D.items.map(i=>i.cat).filter(Boolean))],sel=$('cat').value;
  $('cat').replaceChildren(new Option('전체 대분류',''),...cats.map(c=>new Option(c,c)));$('cat').value=sel;
  stock();
@@ -72,7 +88,7 @@ function render(){
 const AUTO_MIN=30; // 자동 업데이트 간격(분)
 let timer;
 async function load(){D=await api('/api/dashboard');render();$('live').textContent='마지막 업데이트 '+new Date().toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
-async function reload(){const b=$('refresh');b.disabled=true;$('live').textContent='불러오는 중…';try{await load()}catch(e){$('live').textContent='⚠ '+e.message}b.disabled=false;clearTimeout(timer);timer=setTimeout(auto,AUTO_MIN*60000)}
+async function reload(){const b=$('refresh');b.disabled=true;$('live').textContent='불러오는 중…';try{await Promise.all([load(),loadPlan()])}catch(e){$('live').textContent='⚠ '+e.message}b.disabled=false;clearTimeout(timer);timer=setTimeout(auto,AUTO_MIN*60000)}
 async function auto(){if(document.hidden){timer=setTimeout(auto,60000);return}await reload()}
 $('refresh').onclick=reload;
 $('q').oninput=$('cat').onchange=$('st').onchange=stock;
@@ -89,8 +105,8 @@ $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('apply').
 $('sheet').onchange=info;
 $('apply').onclick=async()=>{if(!confirm('선택한 시트의 수량으로 현재고를 바꿉니다. 진행할까요?'))return;$('apply').disabled=true;
  try{await login(true);const r=await api('/api/stock/apply',{rows:sheets[$('sheet').value].rows});alert(r.apply+'개 품목을 반영했습니다');$('file').value='';$('sheetbox').hidden=true;await load();location.hash='stock'}catch(e){alert(e.message);$('apply').disabled=false}};
-const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',bom:'BOM 관리',users:'사용자 관리'};
-const FRAME_REFRESH={label:'loadItems',qr:'load',bom:'load',users:'load'};
+const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',bom:'BOM 관리',orders:'수주 · 예상 사용량',users:'사용자 관리'};
+const FRAME_REFRESH={label:'loadItems',qr:'load',bom:'load',orders:'load',users:'load'};
 // 관리자 전용 화면은 한 번 열어 둔 채 숨기기만 하므로 탭을 옮겨도 다시 불러오지 않습니다
 function frameOf(v){return document.querySelector('[data-view="'+v+'"] iframe')}
 function ensureFrame(v){const f=frameOf(v);if(f&&!f.getAttribute('src')){f.onload=()=>{f.dataset.t=Date.now()};f.src=f.dataset.src}return f}
@@ -99,7 +115,7 @@ function view(){const h=location.hash.slice(1);let v=TITLES[h]?h:'stock';if(!can
  $('title').textContent=TITLES[v];$('csv').hidden=v!=='stock';$('refresh').hidden=$('live').hidden=!['stock','history'].includes(v);
  if(FRAME_REFRESH[v]){const f=ensureFrame(v);
   if(f.dataset.t&&Date.now()-f.dataset.t>3000){try{f.contentWindow[FRAME_REFRESH[v]]();f.dataset.t=Date.now()}catch(e){}}}}
-function preload(){let k=0;const q=can('admin')?['label','qr','bom','users']:['bom'];
+function preload(){let k=0;const q=can('admin')?['label','qr','bom','orders','users']:['bom','orders'];
  const next=()=>{if(k>=q.length)return;const f=ensureFrame(q[k++]);let done=false;const go=()=>{if(!done){done=true;next()}};f.addEventListener('load',go);setTimeout(go,8000)};next()}
 addEventListener('hashchange',view);view();
 login().then(()=>{view();preload();return reload()}).catch(()=>{$('live').textContent='새로고침 후 비밀번호를 입력하세요'});
