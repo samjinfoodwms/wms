@@ -24,6 +24,14 @@ function usage(idx,list){
   return{usage:u,noBom};
 }
 function turnover(stock,monthUse,workdays){if(!(monthUse>0))return null;return stock/(monthUse/workdays)}
-const api={prevMonth,lastYear,curMonth,products,usage,turnover};
+// ---- 발주 재고 (진행 중인 발주를 품목별로 합산) ----
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr=()=>ymd(new Date());
+const addDays=(s,n)=>{const[y,m,d]=s.split('-').map(Number);return ymd(new Date(y,m-1,d+n))};
+const diffDays=(a,b)=>{const f=s=>{const[y,m,d]=s.split('-').map(Number);return Date.UTC(y,m-1,d)};return Math.round((f(b)-f(a))/86400000)};
+function poMap(open){const m=new Map();for(const o of open||[]){if(!(o.rem>0))continue;const x=m.get(o.code)||{rem:0,eta:o.eta,n:0};x.rem=Math.round((x.rem+o.rem)*1000)/1000;if(o.eta<x.eta)x.eta=o.eta;x.n++;m.set(o.code,x)}return m}
+// 발주 재고를 포함한 회전일: (현재고 + 발주잔량) ÷ 일 사용량
+const turnover2=(stock,rem,monthUse,workdays)=>turnover(stock+rem,monthUse,workdays);
+const api={prevMonth,lastYear,curMonth,products,usage,turnover,turnover2,poMap,todayStr,addDays,diffDays};
 if(typeof module!=='undefined')module.exports=api;else root.PLAN=api;
 })(typeof window!=='undefined'?window:globalThis);

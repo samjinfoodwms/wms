@@ -7,6 +7,7 @@ const MENU=[
   {name:'QR 관리',href:'index.html#qr',min:'admin'},
   {name:'BOM 관리',href:'index.html#bom',min:'viewer'},
   {name:'수주 · 예상 사용량',href:'index.html#orders',min:'viewer'},
+  {name:'발주서',href:'index.html#po',min:'admin'},
   {name:'기초재고 등록',href:'index.html#upload',min:'admin'},
   {name:'사용자 관리',href:'index.html#users',min:'admin'},
 ];

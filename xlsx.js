@@ -8,7 +8,7 @@ async function parseXlsx(file){
   const shared=[];
   if(z['xl/sharedStrings.xml'])for(const si of dom('xl/sharedStrings.xml').getElementsByTagName('si'))shared.push([...si.getElementsByTagName('t')].map(t=>t.textContent).join(''));
   const rels={};for(const r of dom('xl/_rels/workbook.xml.rels').getElementsByTagName('Relationship'))rels[r.getAttribute('Id')]=r.getAttribute('Target');
-  const NAMES={qty:['자재창고','자재동','기초재고','재고수량','수량'],name:['품목명'],unit:['단위'],cat:['대분류'],safety:['안전재고'],loc:['적재위치','위치'],per:['입수량'],pack:['포장단위'],spec:['규격'],vendor:['업체명','업체','공급업체','공급사']};
+  const NAMES={qty:['자재창고','자재동','기초재고','재고수량','수량'],name:['품목명'],unit:['단위'],cat:['대분류'],safety:['안전재고'],loc:['적재위치','위치'],per:['입수량'],pack:['포장단위'],spec:['규격'],vendor:['업체명','업체','공급업체','공급사'],moq:['MOQ','최소발주수량','최소발주'],lead:['리드타임(일)','리드타임','리드타임일','납기일수']};
   const out=[];
   for(const s of dom('xl/workbook.xml').getElementsByTagName('sheet')){
     const rid=s.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||s.getAttribute('r:id');
