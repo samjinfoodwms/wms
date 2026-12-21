@@ -26,7 +26,7 @@ button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:point
  <div class="tile">재고 보유 품목<strong id="thave">-</strong></div>
  <button class="tile warn" id="tlowbtn">발주 임박<strong id="tlow">-</strong></button>
 </div>
-<section><h2>발주 임박 품목 <span id="reinfo" class="muted" style="font-weight:400"></span></h2><div class="scroll" style="max-height:300px"><table><thead><tr><th>업체명</th><th>품목코드</th><th>품목명</th><th class="n">현재고</th><th class="n">발주 재고</th><th>단위</th><th class="n">월 예상 사용량</th><th class="n">회전일</th><th class="n">회전일(발주 포함)</th></tr></thead><tbody id="reorder"></tbody></table></div></section>
+<section><h2 id="reh" role="button" tabindex="0" aria-expanded="false" title="눌러서 펼치기 · 접기" style="cursor:pointer;user-select:none;margin:0"><span id="recar" style="display:inline-block;width:1.1em;color:#6a7587">▶</span>발주 임박 품목 <span id="reinfo" class="muted" style="font-weight:400"></span></h2><div id="rebody" class="scroll" style="max-height:300px;margin-top:10px" hidden><table><thead><tr><th>업체명</th><th>품목코드</th><th>품목명</th><th class="n">현재고</th><th class="n">발주 재고</th><th>단위</th><th class="n">월 예상 사용량</th><th class="n">회전일</th><th class="n">회전일(발주 포함)</th></tr></thead><tbody id="reorder"></tbody></table></div></section>
 <section><h2>품목별 재고</h2><div class="filters"><input id="q" placeholder="품목코드·품목명·위치 검색"><select id="cat"><option value="">전체 대분류</option></select>
 <select id="st"><option value="have">재고 있는 품목</option><option value="">전체 품목</option><option value="low">발주 임박 (회전일 부족)</option><option value="po">발주 진행 중 (입고 대기)</option></select><span id="count"></span></div>
 <div class="scroll"><table><thead><tr><th>업체명</th><th>품목코드</th><th>품목명</th><th>적재위치</th><th>대분류</th><th class="n">현재고</th><th class="n">발주 재고</th><th>단위</th><th>재고조정</th><th class="n">회전일</th><th class="n">회전일(발주 포함)</th></tr></thead><tbody id="stock"></tbody></table></div></section>
@@ -41,6 +41,7 @@ button.s{border:1px solid #b9c3d2;background:#fff;border-radius:6px;cursor:point
 <div data-view="qr" class="view" hidden><iframe data-src="qr.html?embed=1" title="QR 관리"></iframe></div>
 <div data-view="bom" class="view" hidden><iframe data-src="bom.html?embed=1" title="BOM 관리"></iframe></div>
 <div data-view="orders" class="view" hidden><iframe data-src="orders.html?embed=1" title="수주 · 예상 사용량"></iframe></div>
+<div data-view="img" class="view" hidden><iframe data-src="img.html?embed=1" title="포장재 이미지"></iframe></div>
 <div data-view="po" class="view" hidden><iframe data-src="po.html?embed=1" title="발주서"></iframe></div>
 <div data-view="users" class="view" hidden><iframe data-src="users.html?embed=1" title="사용자 관리"></iframe></div>
 </main>
@@ -90,14 +91,26 @@ function render(){
    await login(true);if(!confirm(t.name+' '+TYPE[t.type]+' 건을 취소할까요?'))return;await api('/api/cancel',{id:t.id});await load()}):'';
   const tr=row([t.ts.slice(5,16),TYPE[t.type],t.name,t.type==='LOC'?'':(t.delta>0?'+':'')+fmt(t.delta)+' '+t.unit,fmt(t.after),t.type==='LOC'?'위치: '+(t.dest||'(비움)'):t.type==='ADJ'?'사유: '+(t.dest||'-'):t.dest||'',t.lot||'',t.worker,c],[3,4]);if(t.canceled)tr.className='off';return tr}));
 }
+let REOPEN=false;
+function reToggle(){REOPEN=!REOPEN;$('rebody').hidden=!REOPEN;$('recar').textContent=REOPEN?'▼':'▶';$('reh').setAttribute('aria-expanded',REOPEN)}
+$('reh').onclick=reToggle;$('reh').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();reToggle()}};
 const AUTO_MIN=30; // 자동 업데이트 간격(분)
 let timer;
-async function load(){D=await api('/api/dashboard');render();$('live').textContent='마지막 업데이트 '+new Date().toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
+async function load(){D=await api('/api/dashboard');render();$('live').textContent='실시간 · 마지막 업데이트 '+new Date().toLocaleString('ko-KR',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}
 async function reload(){const b=$('refresh');b.disabled=true;$('live').textContent='불러오는 중…';try{await Promise.all([load(),loadPlan()])}catch(e){$('live').textContent='⚠ '+e.message}b.disabled=false;clearTimeout(timer);timer=setTimeout(auto,AUTO_MIN*60000)}
 async function auto(){if(document.hidden){timer=setTimeout(auto,60000);return}await reload()}
 $('refresh').onclick=reload;
+// 실시간 갱신: 가벼운 '버전 확인'만 LIVE_SEC초마다 보내고, 바뀐 경우에만 다시 불러옵니다 (화면이 가려져 있거나 다른 탭을 보는 중에는 쉽니다)
+const LIVE_SEC=20;let lastV=null,pt,CUR='stock';
+async function refreshPo(){if(!PL.ready)return;try{const r=await api('/api/po/list');PL.po=PLAN.poMap(r.open)}catch(e){}}
+async function poll(){clearTimeout(pt);
+ try{if(!document.hidden&&['stock','history'].includes(CUR)){const r=await api('/api/version');
+   if(lastV!==null&&r.v!==lastV){await refreshPo();await load()}lastV=r.v}}catch(e){}
+ pt=setTimeout(poll,LIVE_SEC*1000)}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
+poll();
 $('q').oninput=$('cat').onchange=$('st').onchange=stock;
-$('tlowbtn').onclick=()=>{$('st').value='low';stock();$('stock').closest('section').scrollIntoView()};
+$('tlowbtn').onclick=()=>{if(!REOPEN)reToggle();$('reh').scrollIntoView({behavior:'smooth'})};
 $('csv').onclick=()=>{const safe=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
  const t=[['품목코드','품목명','대분류','자재창고','단위','안전재고','적재위치'],...D.items.map(i=>[i.code,i.name,i.cat,i.qty,i.unit,i.safety,i.loc])].map(r=>r.map(safe).join(',')).join('\r\n');
  const a=el('a');a.href=URL.createObjectURL(new Blob(['﻿'+t],{type:'text/csv'}));a.download='자재창고재고.csv';a.click()};
@@ -110,17 +123,17 @@ $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;$('apply').
 $('sheet').onchange=info;
 $('apply').onclick=async()=>{if(!confirm('선택한 시트의 수량으로 현재고를 바꿉니다. 진행할까요?'))return;$('apply').disabled=true;
  try{await login(true);const r=await api('/api/stock/apply',{rows:sheets[$('sheet').value].rows});alert(r.apply+'개 품목을 반영했습니다');$('file').value='';$('sheetbox').hidden=true;await load();location.hash='stock'}catch(e){alert(e.message);$('apply').disabled=false}};
-const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',bom:'BOM 관리',orders:'수주 · 예상 사용량',po:'발주서',users:'사용자 관리'};
-const FRAME_REFRESH={label:'loadItems',qr:'load',bom:'load',orders:'load',po:'load',users:'load'};
+const TITLES={stock:'재고 현황',history:'입출고 이력',upload:'기초재고 등록',label:'QR 라벨 만들기',qr:'QR 관리',bom:'BOM 관리',orders:'수주 · 예상 사용량',po:'발주서',img:'포장재 이미지',users:'사용자 관리'};
+const FRAME_REFRESH={label:'loadItems',qr:'load',bom:'load',orders:'load',po:'load',img:'load',users:'load'};
 // 관리자 전용 화면은 한 번 열어 둔 채 숨기기만 하므로 탭을 옮겨도 다시 불러오지 않습니다
 function frameOf(v){return document.querySelector('[data-view="'+v+'"] iframe')}
 function ensureFrame(v){const f=frameOf(v);if(f&&!f.getAttribute('src')){f.onload=()=>{f.dataset.t=Date.now()};f.src=f.dataset.src}return f}
-function view(){const h=location.hash.slice(1);let v=TITLES[h]?h:'stock';if(!can('admin')&&['upload','label','qr','po','users'].includes(v))v='stock';
+function view(){const h=location.hash.slice(1);let v=TITLES[h]?h:'stock';CUR=v;if(!can('admin')&&['upload','label','qr','po','users'].includes(v))v='stock';
  for(const e of document.querySelectorAll('.view'))e.hidden=e.dataset.view!==v;
  $('title').textContent=TITLES[v];$('csv').hidden=v!=='stock';$('refresh').hidden=$('live').hidden=!['stock','history'].includes(v);
  if(FRAME_REFRESH[v]){const f=ensureFrame(v);
   if(f.dataset.t&&Date.now()-f.dataset.t>3000){try{f.contentWindow[FRAME_REFRESH[v]]();f.dataset.t=Date.now()}catch(e){}}}}
-function preload(){let k=0;const q=can('admin')?['label','qr','bom','orders','po','users']:['bom','orders'];
+function preload(){let k=0;const q=can('admin')?['label','qr','bom','orders','po','img','users']:['bom','orders','img'];
  const next=()=>{if(k>=q.length)return;const f=ensureFrame(q[k++]);let done=false;const go=()=>{if(!done){done=true;next()}};f.addEventListener('load',go);setTimeout(go,8000)};next()}
 addEventListener('hashchange',view);view();
 login().then(()=>{view();preload();return reload()}).catch(()=>{$('live').textContent='새로고침 후 비밀번호를 입력하세요'});

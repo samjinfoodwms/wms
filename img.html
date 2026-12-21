@@ -1,0 +1,111 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>포장재 이미지</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;font-size:18px;font-weight:700}
+main{padding:16px 20px;max-width:1500px;margin:0 auto}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px}
+input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
+button{padding:6px 12px;border:1px solid #1f3a5f;border-radius:6px;background:#fff;color:#1f3a5f;font:inherit;font-weight:700;cursor:pointer}button.p{background:#1f3a5f;color:#fff}button:disabled{opacity:.5}
+button.s{padding:2px 8px;font-size:12px;font-weight:400;border-color:#b9c3d2;color:#17202c}button.x{border-color:#e0a9a5;color:#b3261e}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}.muted{color:#6a7587;font-size:13px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:10px}
+.card{border:1px solid #e0e5ee;border-radius:8px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:4px;background:#fff}
+.th{width:104px;height:104px;border:1px solid #d9dfe8;border-radius:6px;background:#fafbfd;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#9aa4b5;font-size:12px;padding:0}
+.th.has{cursor:zoom-in;background:#fff}.th img{width:100%;height:100%;object-fit:contain;display:block}
+.cd{font-size:12px;color:#6a7587}.nm{font-size:12.5px;text-align:center;line-height:1.3;height:2.6em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+.btns{display:flex;gap:4px}
+dialog{border:0;border-radius:10px;padding:0;width:96vw;max-width:1500px;height:92vh}dialog::backdrop{background:#000a}
+.vh{display:flex;gap:8px;align-items:center;padding:8px 12px;background:#1f3a5f;color:#fff;flex-wrap:wrap}.vh b{flex:1;min-width:160px}.vh button{background:#fff}
+#vbox{overflow:auto;height:calc(100% - 50px);background:#e9edf3;text-align:center}#vbox img{display:block;margin:0 auto;max-width:none;cursor:zoom-in}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17202c;color:#fff;padding:10px 18px;border-radius:8px;z-index:20;max-width:90vw}
+[hidden]{display:none!important}
+</style></head><body>
+<header>포장재 이미지</header>
+<main><section>
+<div class="row"><input id="q" placeholder="품목코드·품목명·업체명 검색" style="min-width:220px"><select id="f"><option value="">전체</option><option value="has">이미지 있음</option><option value="no">이미지 없음</option></select><span id="count" class="muted"></span>
+<span id="adm" hidden style="margin-left:auto" class="row"><button class="p" id="bulk">이미지 올리기 (여러 장)</button></span></div>
+<div id="note" class="muted" style="margin-bottom:10px">작은 이미지를 누르면 크게 열립니다. 글씨는 확대해서 확인하세요.</div>
+<div id="grid"></div>
+<input type="file" id="fone" accept="image/*" hidden><input type="file" id="fmany" accept="image/*" multiple hidden>
+</section></main>
+<dialog id="dlg"><div class="vh"><b id="vt"></b><button id="zo">－</button><button id="zi">＋</button><button id="zf">화면에 맞춤</button><button id="vc">닫기</button></div><div id="vbox"><div id="vmsg" class="muted" style="padding:30px">불러오는 중…</div></div></dialog>
+<div id="toast" hidden></div>
+<script src="config.js"></script><script src="common.js"></script><script src="nav.js"></script><script>
+let ITEMS=[],BYC=new Map(),IMG=new Map(),ADMIN=false;const THUMB=new Map(),PEND=new Set();
+function toast(t,ms){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,ms||3500)}
+// ---------- 목록 ----------
+const io=new IntersectionObserver(es=>{let any=false;for(const e of es)if(e.isIntersecting){const c=e.target.dataset.code;io.unobserve(e.target);if(IMG.has(c)&&!THUMB.has(c)){PEND.add(c);any=true}}if(any)flush()},{rootMargin:'300px'});
+let ft;function flush(){clearTimeout(ft);ft=setTimeout(async()=>{const codes=[...PEND].slice(0,60);codes.forEach(c=>PEND.delete(c));if(!codes.length)return;
+  try{const r=await api('/api/img/thumbs',{codes});for(const c of codes){if(r.thumbs[c])THUMB.set(c,r.thumbs[c]);paint(c)}}catch(e){}
+  if(PEND.size)flush()},120)}
+function paint(c){const b=document.querySelector('.th[data-code="'+CSS.escape(c)+'"]');if(!b)return;b.replaceChildren();
+  if(IMG.has(c)){b.classList.add('has');if(THUMB.has(c)){const i=el('img');i.src=THUMB.get(c);i.alt='';b.append(i)}else b.append('…')}else{b.classList.remove('has');b.append('이미지 없음')}}
+function render(){
+  const k=$('q').value.trim().toLowerCase(),f=$('f').value;
+  const L=ITEMS.filter(i=>(!i.disc||IMG.has(i.code))&&(!k||(i.code+' '+i.name+' '+i.vendor).toLowerCase().includes(k))&&(f===''||(f==='has')===IMG.has(i.code)));
+  $('count').textContent=`${L.length}개 · 이미지 등록 ${[...IMG.keys()].filter(c=>BYC.has(c)).length}/${ITEMS.filter(i=>!i.disc).length}개`;
+  const g=$('grid');g.replaceChildren();io.disconnect();
+  for(const i of L.slice(0,600)){
+    const card=el('div',undefined,'card'),th=el('button',undefined,'th');th.type='button';th.dataset.code=i.code;th.onclick=()=>{if(IMG.has(i.code))openView(i)};
+    card.append(th,el('div',i.code,'cd'),el('div',i.name,'nm'));
+    if(ADMIN){const bs=el('div',undefined,'btns'),up=el('button',IMG.has(i.code)?'교체':'올리기','s');up.onclick=()=>pickOne(i);bs.append(up);
+      if(IMG.has(i.code)){const d=el('button','삭제','s x');d.onclick=()=>del(i);bs.append(d)}card.append(bs)}
+    g.append(card);paint(i.code);if(IMG.has(i.code)&&!THUMB.has(i.code))io.observe(th)}
+  if(L.length>600)g.append(el('div','검색어로 좁혀서 보세요 (600개까지 표시)','muted'));
+}
+// ---------- 크게 보기 ----------
+let scale=1;
+function setScale(s){scale=Math.max(1,Math.min(5,s));const i=$('vbox').querySelector('img');if(i){i.style.width=(scale*100)+'%';i.style.cursor=scale>1?'zoom-out':'zoom-in'}}
+async function openView(it){
+  $('vt').textContent=`${it.name} (${it.code})`;$('vbox').replaceChildren(el('div','불러오는 중…','muted'));$('vbox').firstChild.style.padding='30px';
+  if(!$('dlg').open)$('dlg').showModal();scale=1;
+  try{const r=await api('/api/img/full',{code:it.code});const i=el('img');i.alt=it.name;i.src='data:'+r.mime+';base64,'+r.data;i.style.width='100%';
+    i.onclick=()=>setScale(scale>1?1:2.5);$('vbox').replaceChildren(i)}
+  catch(e){$('vbox').replaceChildren(el('div',e.message,'muted'))}
+}
+$('zi').onclick=()=>setScale(scale+.75);$('zo').onclick=()=>setScale(scale-.75);$('zf').onclick=()=>setScale(1);$('vc').onclick=()=>$('dlg').close();
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))$('dlg').close()});
+// ---------- 업로드: 브라우저에서 webp로 줄여서 올립니다 ----------
+function canvasBlob(c,type,q){return new Promise(r=>c.toBlob(r,type,q))}
+function readDataUrl(b){return new Promise((res,rej)=>{const f=new FileReader();f.onload=()=>res(f.result);f.onerror=rej;f.readAsDataURL(b)})}
+function draw(bmp,max){const k=Math.min(1,max/Math.max(bmp.width,bmp.height)),w=Math.max(1,Math.round(bmp.width*k)),h=Math.max(1,Math.round(bmp.height*k));
+  const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,h);x.imageSmoothingQuality='high';x.drawImage(bmp,0,0,w,h);return c}
+async function prepare(file){
+  let bmp;try{bmp=await createImageBitmap(file)}catch(e){throw new Error('이미지로 열 수 없는 파일입니다 (png, jpg, webp만 가능)')}
+  try{
+    let max=3200,q=.75,full,blob;
+    for(let n=0;n<6;n++){const c=draw(bmp,max);blob=await canvasBlob(c,'image/webp',q);if(!blob||blob.type!=='image/webp')blob=await canvasBlob(c,'image/jpeg',q+.05);
+      full=await readDataUrl(blob);if(full.length<4000000)break;if(q>.6)q-=.1;else max=Math.round(max*.8)}
+    if(full.length>=4200000)throw new Error('이미지를 충분히 줄이지 못했습니다');
+    let tm=320,tq=.7,thumb;
+    for(let n=0;n<8;n++){const c=draw(bmp,tm);let b=await canvasBlob(c,'image/webp',tq);if(!b||b.type!=='image/webp')b=await canvasBlob(c,'image/jpeg',tq);thumb=await readDataUrl(b);if(thumb.length<42000)break;if(tq>.45)tq-=.1;else tm=Math.round(tm*.8)}
+    if(thumb.length>=45000)throw new Error('미리보기를 만들지 못했습니다');
+    return{mime:blob.type,full:full.slice(full.indexOf(',')+1),thumb,kb:Math.round(blob.size/1024)}
+  }finally{bmp.close&&bmp.close()}
+}
+async function upload(it,file){const p=await prepare(file);const r=await api('/api/img/put',{code:it.code,mime:p.mime,full:p.full,thumb:p.thumb});
+  IMG.set(it.code,r.at||'');THUMB.set(it.code,p.thumb);return p.kb}
+let target=null;
+function pickOne(it){target=it;$('fone').value='';$('fone').click()}
+$('fone').onchange=async()=>{const f=$('fone').files[0];if(!f||!target)return;const it=target;toast('올리는 중… (이미지를 줄이고 있습니다)',60000);
+  try{const kb=await upload(it,f);paint(it.code);render();toast(`${it.name} 이미지를 올렸습니다 (${kb}KB)`)}catch(e){alert(e.message);toast('실패',1)}};
+function matchItem(name){const n=name.replace(/\.[^.]+$/,'').toLowerCase();let best=null;
+  for(const i of ITEMS){const c=i.code.toLowerCase();if(c&&n.includes(c)&&(!best||c.length>best.code.length))best=i}return best}
+$('bulk').onclick=()=>{$('fmany').value='';$('fmany').click()};
+$('fmany').onchange=async()=>{const fs=[...$('fmany').files];if(!fs.length)return;
+  const pairs=fs.map(f=>({f,it:matchItem(f.name)})),ok=pairs.filter(x=>x.it),bad=pairs.filter(x=>!x.it);
+  const dup=new Set(),seen=new Set();ok.forEach(x=>{if(seen.has(x.it.code))dup.add(x.it.code);seen.add(x.it.code)});
+  if(!ok.length)return alert('파일 이름에서 품목코드를 찾지 못했습니다.\n파일 이름에 품목코드를 넣어 주세요. 예) 500996_사각어묵.png');
+  if(!confirm(`${fs.length}개 중 ${ok.length}개를 품목에 연결해 올립니다.`+(bad.length?`\n연결 못 한 파일 ${bad.length}개: ${bad.slice(0,5).map(x=>x.f.name).join(', ')}${bad.length>5?' …':''}`:'')+(dup.size?`\n같은 품목코드가 여러 파일에 있으면 마지막 파일이 남습니다 (${[...dup].slice(0,5).join(', ')})`:'')))return;
+  let done=0,fail=[];$('bulk').disabled=true;
+  for(const x of ok){toast(`올리는 중 ${done+1}/${ok.length} · ${x.it.name}`,60000);
+    try{await upload(x.it,x.f);done++}catch(e){fail.push(x.f.name+': '+e.message)}}
+  $('bulk').disabled=false;render();toast(`${done}개 올렸습니다`+(fail.length?` · 실패 ${fail.length}개`:''));if(fail.length)alert('올리지 못한 파일\n'+fail.slice(0,10).join('\n'))};
+async function del(it){if(!confirm(`${it.name} 이미지를 삭제할까요?`))return;try{await api('/api/img/del',{code:it.code});IMG.delete(it.code);THUMB.delete(it.code);render()}catch(e){alert(e.message)}}
+// ---------- 불러오기 ----------
+async function load(){await login();ADMIN=can('admin');$('adm').hidden=!ADMIN;
+  const [its,l]=await Promise.all([api('/api/items'),api('/api/img/list')]);
+  ITEMS=its;BYC=new Map(its.map(i=>[i.code,i]));const nm=new Map(l.list.map(x=>[x.code,x.at]));for(const[c,at]of nm)if(IMG.has(c)&&IMG.get(c)!==at)THUMB.delete(c);IMG=nm;render()}
+$('q').oninput=$('f').onchange=render;
+load().catch(e=>{$('count').textContent=e.message});
+</script></body></html>
