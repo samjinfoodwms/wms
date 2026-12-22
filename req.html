@@ -1,0 +1,88 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>재고 요청</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;font-size:18px;font-weight:700}
+main{padding:16px 20px;max-width:1300px;margin:0 auto;display:grid;gap:14px}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px;min-width:0}h2{font-size:15px;margin:0 0 10px}
+input,select{padding:7px;border:1px solid #b9c3d2;border-radius:6px;font:inherit}
+button{padding:7px 14px;border:1px solid #1f3a5f;border-radius:6px;background:#fff;color:#1f3a5f;font:inherit;font-weight:700;cursor:pointer}button.p{background:#1f3a5f;color:#fff;padding:9px 22px;font-size:15px}button:disabled{opacity:.5}button.s{padding:2px 9px;font-weight:400;border-color:#b9c3d2;color:#17202c}button.x{border-color:#e0a9a5;color:#b3261e}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.muted{color:#6a7587;font-size:13px}.red{color:#b3261e;font-weight:700}.grn{color:#1b6e3a;font-weight:700}
+.scroll{overflow:auto;max-height:55vh}table{width:100%;border-collapse:collapse;white-space:nowrap}
+th,td{padding:5px 8px;border-bottom:1px solid #e6eaf0;text-align:left;vertical-align:middle}th{position:sticky;top:0;background:#eef1f6;z-index:1}td.n,th.n{text-align:right}td.nm{white-space:normal;min-width:180px}
+.q{display:inline-flex;align-items:center;gap:2px}.q input{width:64px;text-align:right}.q button{padding:0 8px;font-size:13px;line-height:26px;font-weight:400;border-color:#b9c3d2;color:#17202c}
+tr.sel td{background:#eef7ee}tr.over td.st{color:#b3261e;font-weight:700}
+.st2{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;background:#fff3d6;color:#7a5200}.st2.d{background:#dff3e5;color:#1b6e3a}.st2.c{background:#eee;color:#888}.st2.p{background:#dfeaf8;color:#14305a}
+.rq{border:1px solid #d9dfe8;border-radius:8px;margin-bottom:10px;padding:10px}.rq h3{margin:0 0 6px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17202c;color:#fff;padding:10px 18px;border-radius:8px;z-index:20}
+[hidden]{display:none!important}
+</style></head><body>
+<header>재고 요청</header>
+<main>
+<section><h2 id="fh">재고 요청 작성</h2>
+<div class="row"><label>요청자 <input id="who" maxlength="30" style="width:140px"></label><label>요청 메모 <input id="memo" maxlength="100" placeholder="예: 오전 10시까지 (선택)" style="width:280px"></label></div>
+<div style="margin-top:10px"><b>요청할 품목</b> <span id="selinfo" class="muted"></span></div>
+<div id="sel" class="scroll" style="max-height:220px;margin-top:6px"></div>
+<div class="row" style="margin-top:10px"><button class="p" id="send">재고 요청</button><button id="clear" class="s">전체 지우기</button><button id="cedit" class="s" hidden>수정 취소</button><span id="err" class="red"></span></div></section>
+<section><h2>품목 선택 <span class="muted" style="font-weight:400">(박스/롤 단위로 요청 수량을 넣으면 환산 수량이 계산됩니다)</span></h2>
+<div class="row" style="margin-bottom:8px"><input id="q" placeholder="품목코드·품목명 검색" style="min-width:240px"><select id="cat"><option value="">전체 대분류</option></select><label><input type="checkbox" id="onlysel"> 선택한 품목만</label><label><input type="checkbox" id="onlystock" checked> 재고 있는 품목만</label><span id="cnt" class="muted"></span></div>
+<div class="scroll"><table><thead><tr><th>품목코드</th><th>품목명</th><th>단위</th><th class="n">박스(롤) 입수량</th><th>요청 수량</th><th class="n">환산 수량</th><th class="n">자재창고 현재고</th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<section><h2>요청 현황 <span id="lh" class="muted" style="font-weight:400"></span></h2><div id="list"></div></section>
+</main><div id="toast" hidden></div>
+<script src="config.js"></script><script src="common.js"></script><script src="nav.js"></script><script>
+let ITEMS=[],BYC=new Map(),SEL=new Map(),EDIT=0,KEY='';
+const r3=x=>Math.round(x*1000)/1000,per=i=>i.per>0?i.per:1,pk=i=>i.per>0?(i.pack||'박스'):i.unit;
+const newKey=()=>(crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).slice(0,60);
+function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>e.hidden=true,3500)}
+const conv=i=>r3((SEL.get(i.code)||0)*per(i));
+function setN(i,v){v=Math.max(0,Math.floor(Number(v)||0));if(v>0)SEL.set(i.code,v);else SEL.delete(i.code);draw();drawSel()}
+function qcell(i){const w=el('span',undefined,'q'),dn=el('button','▼'),up=el('button','▲'),n=SEL.get(i.code)||0,inp=el('input');
+  inp.type='number';inp.min=0;inp.step=1;inp.value=n||'';inp.placeholder='0';inp.onfocus=()=>inp.select();inp.onchange=()=>setN(i,inp.value);
+  dn.onclick=()=>setN(i,n-1);up.onclick=()=>setN(i,n+1);w.append(inp,dn,up,el('span',' '+pk(i),'muted'));return w}
+function draw(){const k=$('q').value.trim().toLowerCase(),c=$('cat').value,os=$('onlysel').checked,ost=$('onlystock').checked;
+  const L=ITEMS.filter(i=>(!k||(i.code+' '+i.name).toLowerCase().includes(k))&&(!c||i.cat===c)&&(!os||SEL.has(i.code))&&(!ost||i.qty>0||SEL.has(i.code)||k));
+  $('cnt').textContent=L.length+'개'+(L.length>300?' (300개까지 표시, 검색으로 좁혀 보세요)':'');
+  const act=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#rows');
+  $('rows').replaceChildren(...L.slice(0,300).map(i=>{const tr=el('tr'),n=SEL.get(i.code)||0,cv=conv(i);if(n)tr.className='sel';
+    const c1=el('td',i.code),c2=el('td',i.name,'nm'),c3=el('td',i.unit),c4=el('td',i.per>0?`${fmt(i.per)} ${i.unit}/${i.pack||'박스'}`:'-','n'),c5=el('td'),c6=el('td',n?fmt(cv)+' '+i.unit:'','n'),c7=el('td',fmt(i.qty)+' '+i.unit,'n st');
+    c5.append(qcell(i));if(n&&cv>i.qty){tr.classList.add('over');c7.textContent=fmt(i.qty)+' '+i.unit+' ⚠ 재고 부족';}
+    tr.append(c1,c2,c3,c4,c5,c6,c7);return tr}))}
+function drawSel(){const L=[...SEL.keys()].map(c=>BYC.get(c)).filter(Boolean);$('selinfo').textContent=L.length?`${L.length}개 품목`:'(아래 목록에서 수량을 입력하세요)';
+  if(!L.length){$('sel').replaceChildren(el('div','선택한 품목이 없습니다','muted'));return}
+  const t=el('table');t.innerHTML='<thead><tr><th>품목코드</th><th>품목명</th><th class="n">요청 수량</th><th class="n">환산 수량</th><th>재고</th><th></th></tr></thead>';const b=el('tbody');
+  for(const i of L){const n=SEL.get(i.code),cv=conv(i),tr=el('tr'),s=cv>i.qty?el('td','⚠ 현재고 '+fmt(i.qty)+' '+i.unit+' (부족)','red'):el('td','');
+    const x=el('button','삭제','s x');x.onclick=()=>setN(i,0);const xd=el('td');xd.append(x);
+    tr.append(el('td',i.code),el('td',i.name,'nm'),el('td',`${fmt(n)} ${pk(i)}`,'n'),el('td',`${fmt(cv)} ${i.unit}`,'n'),s,xd);b.append(tr)}
+  t.append(b);$('sel').replaceChildren(t)}
+async function send(){$('err').textContent='';
+  const lines=[...SEL].map(([code,n])=>({code,n}));
+  if(!$('who').value.trim())return $('err').textContent='요청자 이름을 입력하세요';
+  if(!lines.length)return $('err').textContent='요청할 품목의 수량을 입력하세요';
+  const short=lines.filter(l=>conv(BYC.get(l.code))>BYC.get(l.code).qty).length;
+  if(!confirm(`${lines.length}개 품목을 재고 요청합니다.`+(short?`\n(현재고가 부족한 품목 ${short}개 포함)`:'')))return;
+  $('send').disabled=true;
+  try{if(EDIT){await api('/api/req/update',{id:EDIT,name:$('who').value,memo:$('memo').value,lines});toast('요청을 수정했습니다')}
+    else{if(!KEY)KEY=newKey();const r=await api('/api/req/create',{key:KEY,name:$('who').value,memo:$('memo').value,lines});toast(r.dup?'이미 접수된 요청입니다':`재고 요청을 접수했습니다 (${r.reqno})`)}
+    reset();await loadList()}
+  catch(e){$('err').textContent=e.message}finally{$('send').disabled=false}}
+function reset(){SEL.clear();EDIT=0;KEY='';$('memo').value='';$('cedit').hidden=true;$('fh').textContent='재고 요청 작성';$('send').textContent='재고 요청';draw();drawSel()}
+const ST={OPEN:['진행 중','p'],DONE:['완료','d'],CANCEL:['취소','c']};
+async function loadList(){const r=await api('/api/req/list',{days:30});const B=$('list');$('lh').textContent=me().role==='prod'?'(내 요청 · 최근 30일)':'(전체 · 최근 30일)';
+  if(!r.list.length){B.replaceChildren(el('div','요청 내역이 없습니다','muted'));return}
+  B.replaceChildren(...r.list.map(q=>{const d=el('div',undefined,'rq'),h=el('h3'),[s,c]=ST[q.status]||[q.status,''],shipped=q.lines.some(l=>l.out>0);
+    h.append(el('span',`${q.reqno} · ${q.name} · ${q.at.slice(5,16)}  `),el('span',s,'st2 '+c));if(q.memo)h.append(el('span','  메모: '+q.memo,'muted'));d.append(h);
+    const t=el('table');t.innerHTML='<thead><tr><th>품목코드</th><th>품목명</th><th class="n">요청 수량</th><th class="n">환산 수량</th><th class="n">출고 수량</th></tr></thead>';const b=el('tbody');
+    for(const l of q.lines){const tr=el('tr'),done=l.out>=l.qty-1e-9;tr.append(el('td',l.code),el('td',l.name,'nm'),el('td',`${fmt(l.n)} ${l.per?l.pack||'박스':l.unit}`,'n'),el('td',`${fmt(l.qty)} ${l.unit}`,'n'),el('td',l.out>0?`${fmt(l.out)} ${l.unit}${done?' ✔':''}`:'-','n'));if(done)tr.className='sel';b.append(tr)}
+    t.append(b);d.append(t);
+    if(q.status==='OPEN'&&!shipped){const e=el('button','수정','s'),x=el('button','요청 취소','s x');x.style.marginLeft='6px';
+      e.onclick=()=>{EDIT=q.id;SEL.clear();for(const l of q.lines)SEL.set(l.code,l.n);$('who').value=q.name;$('memo').value=q.memo||'';$('cedit').hidden=false;$('fh').textContent='요청 수정 · '+q.reqno;$('send').textContent='수정 저장';draw();drawSel();scrollTo(0,0)};
+      x.onclick=async()=>{if(!confirm(q.reqno+' 요청을 취소할까요?'))return;try{await api('/api/req/cancel',{id:q.id});await loadList()}catch(er){alert(er.message)}};
+      const bx=el('div');bx.style.marginTop='6px';bx.append(e,x);d.append(bx)}
+    else if(q.status==='OPEN')d.append(el('div','출고가 진행 중이라 수정·취소할 수 없습니다','muted'));
+    return d}))}
+async function load(){const its=await api('/api/req/items');ITEMS=its.sort((a,b)=>a.name.localeCompare(b.name,'ko'));BYC=new Map(its.map(i=>[i.code,i]));
+  const cats=[...new Set(its.map(i=>i.cat).filter(Boolean))],sel=$('cat').value;$('cat').replaceChildren(new Option('전체 대분류',''),...cats.map(c=>new Option(c,c)));$('cat').value=sel;draw();drawSel();await loadList()}
+$('q').oninput=$('cat').onchange=$('onlysel').onchange=$('onlystock').onchange=draw;$('send').onclick=send;
+$('clear').onclick=()=>{if(!SEL.size||confirm('선택한 품목을 모두 지울까요?'))reset()};$('cedit').onclick=reset;
+ensureLogin().then(u=>{$('who').value=u.name;return load()}).catch(e=>{$('err').textContent=e.message});
+setInterval(()=>{if(!document.hidden)loadList().catch(()=>{})},30000);
+</script></body></html>

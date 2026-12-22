@@ -14,13 +14,14 @@ tr.off td{color:#98a1b0}
 <section><h2>권한 안내</h2><table><tr><th>권한</th><th>할 수 있는 일</th></tr>
 <tr><td>관리자</td><td>모든 기능. 사용자 관리, QR 만들기·삭제, 단종, 기초재고 등록, 이력 취소, 재고조정</td></tr>
 <tr><td>작업자</td><td>휴대폰 스캔 출고·입고, 적재위치 변경, 재고·이력 조회</td></tr>
+<tr><td>생산팀</td><td>재고 요청 페이지만 사용 (품목 선택 후 요청 · 본인 요청 수정/취소)</td></tr>
 <tr><td>조회</td><td>재고 현황과 입출고 이력 보기만 가능</td></tr></table></section>
-<section><h2>작업자 휴대폰 접속 주소 (모바일 스캔)</h2><p style="margin:0 0 8px">작업자 휴대폰의 크롬/삼성 인터넷에서 아래 주소를 열고 <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있습니다. PC 메뉴에는 표시되지 않습니다.</p>
+<section><h2>작업자 휴대폰 접속 주소 (모바일 홈)</h2><p style="margin:0 0 8px">작업자 휴대폰의 크롬/삼성 인터넷에서 아래 주소를 열고 <b>홈 화면에 추가</b>하면 앱처럼 쓸 수 있습니다. PC 메뉴에는 표시되지 않습니다.</p>
 <div style="display:flex;gap:8px;flex-wrap:wrap"><input id="scanurl" readonly style="flex:1;min-width:220px"><button type="button" id="copyurl">주소 복사</button></div></section>
 <section><h2>사용자 목록</h2><table><thead><tr><th>아이디</th><th>이름</th><th>권한</th><th>상태</th><th></th></tr></thead><tbody id="rows"></tbody></table></section>
 <section><h2 id="ft">사용자 추가 / 수정</h2><form id="f"><div class="g">
 <label>아이디<input id="uid" required autocapitalize="off"></label><label>이름<input id="uname" required></label>
-<label>권한<select id="urole"><option value="worker">작업자</option><option value="viewer">조회</option><option value="admin">관리자</option></select></label>
+<label>권한<select id="urole"><option value="worker">작업자</option><option value="viewer">조회</option><option value="admin">관리자</option><option value="prod">생산팀</option></select></label>
 <label>비밀번호 (수정 시 비워두면 유지)<input id="upw" type="password" autocomplete="new-password"></label>
 <label>사용<select id="uact"><option value="1">사용</option><option value="0">정지</option></select></label></div>
 <p><button>저장</button> <span id="msg" style="color:#b3261e"></span></p></form></section>
@@ -34,6 +35,6 @@ async function load(){U=await api('/api/users');render()}
 $('f').onsubmit=async e=>{e.preventDefault();$('msg').textContent='';
  try{await api('/api/user/save',{id:$('uid').value,name:$('uname').value,role:$('urole').value,pw:$('upw').value,active:+$('uact').value});
   $('f').reset();$('uid').readOnly=false;$('ft').textContent='사용자 추가 / 수정';await load()}catch(err){$('msg').textContent=err.message}};
-$('scanurl').value=scanUrl();$('copyurl').onclick=async()=>{try{await navigator.clipboard.writeText(scanUrl());$('copyurl').textContent='복사됨'}catch(e){$('scanurl').select()}};
+$('scanurl').value=homeUrl();$('copyurl').onclick=async()=>{try{await navigator.clipboard.writeText(homeUrl());$('copyurl').textContent='복사됨'}catch(e){$('scanurl').select()}};
 login(true).then(load).catch(e=>{document.querySelector('main').textContent=e.message});
 </script></body></html>

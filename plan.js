@@ -23,6 +23,14 @@ function usage(idx,list){
     for(const l of BOM.explode(idx,p.code,p.final).leaves)u.set(l.code,(u.get(l.code)||0)+l.qty)}
   return{usage:u,noBom};
 }
+// 최근 3개월 수주 (이번 달 제외, 직전 3개월). 계산에는 쓰지 않고 '실적 없음' 표시용입니다.
+function recent3(P,today){
+  const cur=curMonth(today),ms=[];let m=cur;for(let k=0;k<3;k++){m=prevMonth(m);ms.push(m)}
+  const have=ms.filter(x=>P.months[x]&&P.months[x].length),missing=ms.filter(x=>!have.includes(x)),q=new Map();
+  for(const x of have)for(const r of P.months[x])q.set(r[0],(q.get(r[0])||0)+r[3]);
+  return{months:ms,have,missing,q};
+}
+function r3of(R,code){const q=R.q.get(code)||0;return q>0?{st:'ok',q}:R.missing.length?{st:'unk',q:0}:{st:'none',q:0}}
 function turnover(stock,monthUse,workdays){if(!(monthUse>0))return null;return stock/(monthUse/workdays)}
 // ---- 발주 재고 (진행 중인 발주를 품목별로 합산) ----
 const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
@@ -32,6 +40,6 @@ const diffDays=(a,b)=>{const f=s=>{const[y,m,d]=s.split('-').map(Number);return 
 function poMap(open){const m=new Map();for(const o of open||[]){if(!(o.rem>0))continue;const x=m.get(o.code)||{rem:0,eta:o.eta,n:0};x.rem=Math.round((x.rem+o.rem)*1000)/1000;if(o.eta<x.eta)x.eta=o.eta;x.n++;m.set(o.code,x)}return m}
 // 발주 재고를 포함한 회전일: (현재고 + 발주잔량) ÷ 일 사용량
 const turnover2=(stock,rem,monthUse,workdays)=>turnover(stock+rem,monthUse,workdays);
-const api={prevMonth,lastYear,curMonth,products,usage,turnover,turnover2,poMap,todayStr,addDays,diffDays};
+const api={recent3,r3of,prevMonth,lastYear,curMonth,products,usage,turnover,turnover2,poMap,todayStr,addDays,diffDays};
 if(typeof module!=='undefined')module.exports=api;else root.PLAN=api;
 })(typeof window!=='undefined'?window:globalThis);

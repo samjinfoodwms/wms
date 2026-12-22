@@ -1,0 +1,67 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>발주 내역</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:14px/1.5 'Malgun Gothic',sans-serif}
+header{background:#1f3a5f;color:#fff;padding:12px 20px;font-size:18px;font-weight:700}
+main{padding:16px 20px;max-width:1300px;margin:0 auto;display:grid;gap:14px}
+section{background:#fff;border:1px solid #d9dfe8;border-radius:10px;padding:14px;min-width:0}h2{font-size:15px;margin:0 0 10px}
+button{padding:7px 14px;border:1px solid #1f3a5f;border-radius:6px;background:#fff;color:#1f3a5f;font:inherit;font-weight:700;cursor:pointer}button:disabled{opacity:.4;cursor:default}button.p{background:#1f3a5f;color:#fff}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.muted{color:#6a7587;font-size:13px}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;background:#d9dfe8;border:1px solid #d9dfe8;border-radius:8px;overflow:hidden}
+.cal .dh{background:#eef1f6;text-align:center;padding:6px 0;font-weight:700;font-size:13px}.cal .dh:first-child{color:#b3261e}.cal .dh:nth-child(7){color:#2f6db3}
+.cal .d{background:#fff;min-height:96px;padding:4px 5px;display:flex;flex-direction:column;gap:3px;text-align:left;border:0;border-radius:0;font-weight:400;color:inherit;font-size:13px}
+.cal .d:disabled{background:#fff;color:inherit;opacity:1}.cal .d.o,.cal .d.o:disabled{background:#f3f5f8;color:#98a1b0}.cal .d.has{cursor:pointer}.cal .d.has:hover{background:#eef4fc}.cal .d.today .n{background:#1f3a5f;color:#fff;border-radius:10px;padding:0 7px}
+.cal .d .n{align-self:flex-start;font-weight:700;font-size:12px}
+.chip{display:block;font-size:11.5px;line-height:1.35;background:#dfeaf8;color:#14305a;border-radius:4px;padding:1px 5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.chip.more{background:none;color:#6a7587}
+.chip.x{background:#eee;color:#888;text-decoration:line-through}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}th,td{padding:5px 10px;border-bottom:1px solid #e6eaf0;text-align:left}th{background:#eef1f6}td.n,th.n{text-align:right}td.nt{white-space:normal;min-width:120px}
+.st{display:inline-block;padding:0 8px;border-radius:10px;font-size:12px;background:#eef1f6}.st.w{background:#fff3d6;color:#7a5200}.st.p{background:#dfeaf8;color:#14305a}.st.d{background:#dff3e5;color:#1b6e3a}.st.c{background:#eee;color:#888}
+.vb{margin-top:14px}.vb b{font-size:15px}.vb .muted{margin-left:8px}
+[hidden]{display:none!important}@media(max-width:700px){.cal .d{min-height:70px;padding:2px}.chip{font-size:10px}}
+</style></head><body>
+<header>발주 내역</header>
+<main>
+<section id="vcal"><div class="row" style="margin-bottom:10px"><button id="prev" aria-label="이전 달">◀</button><b id="mtitle" style="font-size:17px;min-width:110px;text-align:center"></b><button id="next" aria-label="다음 달">▶</button><button id="today" style="font-weight:400">이번 달</button><span class="muted" id="minfo"></span></div>
+<div class="cal" id="cal"></div><div class="muted" style="margin-top:8px">발주한 날짜를 누르면 그날의 발주 내역이 열립니다. 칸에는 업체명과 품목 수가 표시됩니다.</div></section>
+<section id="vday" hidden><div class="row" style="margin-bottom:6px"><button id="back">← 달력으로</button><button id="pv">◀ 이전 발주</button><button id="nx">다음 발주 ▶</button><b id="dtitle" style="font-size:17px"></b><span class="muted" id="dinfo"></span></div><div id="dbody"></div></section>
+</main>
+<script src="config.js"></script><script src="common.js"></script><script src="plan.js"></script><script src="nav.js"></script><script>
+let MON=PLAN.curMonth(),ROWS=[],DATES=[],BYC=new Map(),SEL='';
+const esc=s=>String(s??'');const pad=n=>String(n).padStart(2,'0');
+function stOf(o){if(o.status==='CANCEL')return['취소','c'];if(o.status==='DONE'||!(o.rem>0))return['입고 완료','d'];return o.rem<o.qty?['일부 입고','p']:['입고 대기','w']}
+async function loadMonth(m){const r=await api('/api/po/cal',{month:m});MON=m;ROWS=r.rows;DATES=r.dates;return r}
+async function load(){await login(true);const its=await api('/api/items');BYC=new Map(its.map(i=>[i.code,i]));await loadMonth(MON);if(SEL&&SEL.slice(0,7)!==MON)await loadMonth(SEL.slice(0,7));draw();if(!$('vday').hidden)day(SEL)}
+function byDate(){const m=new Map();for(const o of ROWS){const d=m.get(o.odate)||new Map();const v=o.vendor||'(업체 미지정)',x=d.get(v)||{n:0,live:0};x.n++;if(o.status!=='CANCEL')x.live++;d.set(v,x);m.set(o.odate,d)}return m}
+function draw(){
+  const[y,mo]=MON.split('-').map(Number);$('mtitle').textContent=`${y}년 ${mo}월`;
+  const first=new Date(y,mo-1,1),start=-first.getDay(),days=new Date(y,mo,0).getDate(),cells=Math.ceil((first.getDay()+days)/7)*7,bd=byDate(),today=PLAN.todayStr();
+  const C=$('cal');C.replaceChildren(...['일','월','화','수','목','금','토'].map(t=>el('div',t,'dh')));
+  let total=0;
+  for(let k=0;k<cells;k++){const dt=new Date(y,mo-1,1+start+k),ds=`${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`,inM=dt.getMonth()===mo-1,vs=inM?bd.get(ds):null;
+    const b=el('button',undefined,'d'+(inM?'':' o')+(vs?' has':'')+(ds===today?' today':''));b.type='button';b.append(el('span',String(dt.getDate()),'n'));
+    if(vs){const L=[...vs.entries()];total+=L.length;L.slice(0,2).forEach(([v,x])=>{const c=el('span',`${v} ${x.n}개`,'chip'+(x.live?'':' x'));c.title=`${v} ${x.n}개 품목`;b.append(c)});
+      if(L.length>2)b.append(el('span',`+${L.length-2}건 더`,'chip more'));b.onclick=()=>{SEL=ds;show(true)}}
+    else b.disabled=true;C.append(b)}
+  $('minfo').textContent=bd.size?`이번 달 발주 ${bd.size}일 · ${ROWS.length}개 품목`:'이 달은 발주 내역이 없습니다';
+}
+function show(day_){$('vcal').hidden=day_;$('vday').hidden=!day_;if(day_)day(SEL);else draw()}
+function day(d){
+  const rows=ROWS.filter(o=>o.odate===d);$('dtitle').textContent=d+' 발주';
+  const idx=DATES.indexOf(d);$('pv').disabled=idx<=0;$('nx').disabled=idx<0||idx>=DATES.length-1;
+  const g=new Map();for(const o of rows){const v=o.vendor||'(업체 미지정)';(g.get(v)||g.set(v,[]).get(v)).push(o)}
+  const B=$('dbody');B.replaceChildren();$('dinfo').textContent=`${g.size}개 업체 · ${rows.length}개 품목`;
+  for(const[v,L]of g){const box=el('div',undefined,'vb'),h=el('div');h.append(el('b',v),el('span',`${L.length}개 품목 · ${L[0].pono}`,'muted'),el('span',` 발주자 ${L[0].by||'-'}`,'muted'));box.append(h);
+    const t=el('table'),th=el('thead'),tr=el('tr');['품목코드','품목명','단위','발주 수량','입고 예정일','잔량','상태','비고'].forEach((x,k)=>tr.append(el('th',x,[3,5].includes(k)?'n':'')));th.append(tr);t.append(th);const tb=el('tbody');
+    for(const o of L){const i=BYC.get(o.code)||{},[s,c]=stOf(o),r=el('tr');
+      [o.code,i.name||'',i.unit||'',fmt(o.qty),o.eta,o.status==='CANCEL'?'-':fmt(o.rem)].forEach((x,k)=>r.append(el('td',x,[3,5].includes(k)?'n':'')));
+      const st=el('td');st.append(el('span',s,'st '+c));r.append(st,el('td',o.memo||'','nt'));tb.append(r)}
+    t.append(tb);const sc=el('div',undefined,'scroll');sc.append(t);box.append(sc);B.append(box)}
+  if(!g.size)B.append(el('div','이 날짜에는 발주 내역이 없습니다','muted'));
+}
+async function go(d){try{if(d.slice(0,7)!==MON)await loadMonth(d.slice(0,7));SEL=d;day(d)}catch(e){alert(e.message)}}
+$('back').onclick=()=>show(false);
+$('pv').onclick=()=>{const i=DATES.indexOf(SEL);if(i>0)go(DATES[i-1])};$('nx').onclick=()=>{const i=DATES.indexOf(SEL);if(i>=0&&i<DATES.length-1)go(DATES[i+1])};
+const shift=n=>{const[y,m]=MON.split('-').map(Number),d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
+$('prev').onclick=()=>loadMonth(shift(-1)).then(draw).catch(e=>alert(e.message));$('next').onclick=()=>loadMonth(shift(1)).then(draw).catch(e=>alert(e.message));
+$('today').onclick=()=>loadMonth(PLAN.curMonth()).then(draw).catch(e=>alert(e.message));
+login().then(()=>{if(!can('admin')){document.querySelector('main').textContent='관리자만 사용할 수 있습니다';return}return load()}).catch(e=>{document.querySelector('main').textContent=e.message});
+</script></body></html>

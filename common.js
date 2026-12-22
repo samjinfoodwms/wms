@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const store={get(k){try{return localStorage.getItem(k)||''}catch(e){return ''}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 let TOKEN=store.get('wms_token');
-const ROLE_N={viewer:1,worker:2,admin:3},ROLE_KO={viewer:'조회',worker:'작업자',admin:'관리자'};
+const ROLE_N={prod:0,viewer:1,worker:2,admin:3},ROLE_KO={prod:'생산팀',viewer:'조회',worker:'작업자',admin:'관리자'};
 function me(){try{return JSON.parse(store.get('wms_user')||'null')}catch(e){return null}}
 function can(r){const u=me();return !!u&&ROLE_N[u.role]>=ROLE_N[r]}
 function need(r){if(!can(r))throw new Error(r==='admin'?'관리자 권한이 필요합니다':'권한이 없습니다')}
@@ -50,5 +50,6 @@ async function changePassword(){
   try{const r=await api('/api/password',{old:o,'new':n});TOKEN=r.token;store.set('wms_token',r.token);alert('비밀번호를 바꿨습니다')}catch(e){alert(e.message)}
 }
 // 스캔 주소(라벨 QR이 여는 페이지)
+function homeUrl(){return new URL('m.html',location.href).href}
 function scanUrl(){return new URL('scan.html',location.href).href}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});

@@ -11,7 +11,7 @@ button.s{padding:2px 9px;font-weight:400;border-color:#b9c3d2;color:#17202c}butt
 .scroll{overflow:auto}table{width:100%;border-collapse:collapse;white-space:nowrap}
 th,td{padding:4px 6px;border-bottom:1px solid #e6eaf0;text-align:left;vertical-align:middle}th{background:#eef1f6;vertical-align:bottom}td.nm{white-space:normal;min-width:150px;max-width:230px}td.nt{white-space:normal;max-width:90px;font-size:12px}td.n,th.n{text-align:right}
 td.ed{cursor:pointer;text-decoration:underline dotted #8a96a8}
-.q{display:inline-flex;align-items:center;gap:2px}.q input{width:70px;text-align:right}.q button{padding:0 7px;font-size:13px;line-height:24px}
+.mm input{width:170px}.q{display:inline-flex;align-items:center;gap:2px}.q input{width:70px;text-align:right}.q button{padding:0 7px;font-size:13px;line-height:24px}
 .vh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:8px}.vh b{font-size:16px}
 tr.zero td{color:#98a1b0}tr.risk td.rk{color:#b3261e;font-weight:700}
 #toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#17202c;color:#fff;padding:10px 18px;border-radius:8px;z-index:20;max-width:90vw}
@@ -28,14 +28,15 @@ dialog{border:1px solid #b9c3d2;border-radius:10px;width:92%;max-width:620px}.re
 <div id="msg" class="warn" style="margin-top:6px"></div>
 <div class="muted" style="margin-top:6px">발주 수량은 ▲▼ 버튼으로 MOQ 단위씩 바뀌고 직접 입력도 됩니다. MOQ·리드타임 칸(밑줄 표시)을 눌러 바로 등록·수정할 수 있습니다. '발주'를 누르면 기록되어 재고 현황에 발주 재고와 입고 예정일이 표시되고, 모바일에서 입고 스캔을 하면 발주 잔량이 자동으로 줄어듭니다.</div></section>
 <div id="boxes"></div>
-<section><h2>발주 현황 (입고 대기) <span id="openInfo" class="muted" style="font-weight:400"></span></h2><div class="scroll"><table><thead><tr><th>업체명</th><th>발주번호</th><th>발주일</th><th>품목코드</th><th>품목명</th><th class="n">발주 수량</th><th class="n">잔량</th><th>단위</th><th>입고 예정일</th><th></th></tr></thead><tbody id="open"></tbody></table></div></section>
-<section><details><summary><b>발주 이력 (최근 완료·취소 200건)</b></summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>업체명</th><th>발주번호</th><th>발주일</th><th>품목코드</th><th>품목명</th><th class="n">발주 수량</th><th class="n">잔량</th><th>상태</th></tr></thead><tbody id="hist"></tbody></table></div></details></section>
+<section><h2>발주 현황 (입고 대기) <span id="openInfo" class="muted" style="font-weight:400"></span></h2><div class="scroll"><table><thead><tr><th>업체명</th><th>발주번호</th><th>발주일</th><th>품목코드</th><th>품목명</th><th class="n">발주 수량</th><th class="n">잔량</th><th>단위</th><th>입고 예정일</th><th>비고</th><th></th></tr></thead><tbody id="open"></tbody></table></div></section>
+<section><details><summary><b>발주 이력 (최근 완료·취소 200건)</b></summary><div class="scroll" style="margin-top:8px"><table><thead><tr><th>업체명</th><th>발주번호</th><th>발주일</th><th>품목코드</th><th>품목명</th><th class="n">발주 수량</th><th class="n">잔량</th><th>상태</th><th>비고</th></tr></thead><tbody id="hist"></tbody></table></div></details></section>
 </main>
 <dialog id="dlg"><div class="row"><b>품목 추가</b><input id="dq" placeholder="품목코드·품목명·업체명 검색" style="flex:1;min-width:200px"><button class="s" id="dclose">닫기</button></div><div class="res" id="dres"></div></dialog>
 <div id="toast" hidden></div>
 <script src="config.js"></script><script src="common.js"></script><script src="bom.js"></script><script src="plan.js"></script><script src="nav.js"></script><script>
 let ITEMS=[],BYC=new Map(),P=null,USE=new Map(),SET={warn:35,workdays:26,lead:17},OPEN=[],HIST=[],PO=new Map();
-const Q=new Map(),ADD=new Set(); // 품목별 발주 수량(입력 중), 수동 추가 품목
+const HEAD=['품목코드','품목명','단위','발주 수량','리드타임','입고예정','MOQ','현재고','발주 잔량','발주 후 재고','현재 회전일','발주 후 회전일','비고',''];
+const Q=new Map(),MEMO=new Map(),ADD=new Set(); // 품목별 발주 수량(입력 중), 수동 추가 품목
 let EX=new Set();
 const exKey='wms_po_ex',td0=()=>PLAN.todayStr();
 function exLoad(){try{const o=JSON.parse(store.get(exKey)||'null');EX=new Set(o&&o.d===td0()?o.c:[])}catch(e){EX=new Set()}}
@@ -65,32 +66,32 @@ function render(){
     const sec=el('section'),vh=el('div',undefined,'vh');
     vh.append(el('b',v),el('span',rows.length+'개 품목','muted'));
     const bAdd=el('button','＋ 추가','s');bAdd.onclick=()=>openAdd(v==='(업체 미지정)'?'':v);
-    const bCopy=el('button','복사','s');bCopy.title='메신저에 붙여넣을 발주 내용을 복사합니다';bCopy.onclick=()=>copyText(v,rows);
+    const bImg=el('button','이미지 복사','s');bImg.title='업체에 보낼 발주서를 깔끔한 이미지로 복사합니다 (▲▼·제외 버튼 없이)';bImg.onclick=()=>copyImage(v,rows,bImg);
+    const bCopy=el('button','글 복사','s');bCopy.title='메신저에 붙여넣을 발주 내용을 복사합니다';bCopy.onclick=()=>copyText(v,rows);
     const bOrd=el('button','발주','p');bOrd.onclick=()=>place(v,rows,bOrd);
-    vh.append(bAdd,bCopy,bOrd);sec.append(vh);
+    vh.append(bAdd,bImg,bCopy,bOrd);sec.append(vh);
     const tbl=el('table'),thead=el('thead'),tr0=el('tr');
-    ['품목코드','품목명','단위','현재고','발주 잔량','MOQ','리드타임','발주 수량','발주 후 재고','현재 회전일','발주 후 회전일','입고예정','비고',''].forEach((h,k)=>tr0.append(el('th',h,[3,4,5,6,8,9,10].includes(k)?'n':'')));
+    HEAD.forEach((h,k)=>tr0.append(el('th',h,[3,4,5,6,7,8,9,10,11].includes(k)?'n':'')));
     thead.append(tr0);tbl.append(thead);const tb=el('tbody');
     for(const i of rows){
       const q=qtyOf(i),po=PO.get(i.code),rem=po?po.rem:0,d0=d0Of(i),d1=dOf(i,q),lead=leadOf(i);
       const tr=el('tr');if(!(q>0))tr.className='zero';
       const c=(t,n,cls)=>{const x=el('td',t,(n?'n ':'')+(cls||''));tr.append(x);return x};
-      c(i.code);c(i.name,0,'nm');c(i.unit);c(fmt(i.qty),1);
-      c(rem>0?fmt(rem)+' ('+po.eta.slice(5)+')':'-',1);
-      const m=c(i.moq>0?fmt(i.moq):'미등록',1,'ed');m.title='MOQ 등록·수정';m.onclick=()=>editPo(i,'moq');if(!(i.moq>0))m.classList.add('red');
-      const l=c(i.lead>0?i.lead+'일':SET.lead+'일',1,'ed');l.title='이 품목의 리드타임 등록·수정 (비우면 기본 '+SET.lead+'일)';if(!(i.lead>0))l.style.color='#6a7587';l.onclick=()=>editPo(i,'lead');
-      const qc=el('td',undefined,'n'),w=el('span',undefined,'q'),dn=el('button','▼','s'),up=el('button','▲','s'),inp=el('input');
+      c(i.code);c(i.name,0,'nm');c(i.unit);
+      const qc=el('td',undefined,'n'),w=el('span',undefined,'q'),dn=el('button','▼','s ui'),up=el('button','▲','s ui'),inp=el('input');
       inp.type='number';inp.min=0;inp.step='any';inp.value=q;inp.onchange=()=>setQty(i,inp.value);inp.onfocus=()=>inp.select();
       dn.onclick=()=>setQty(i,Math.max(0,r3(q-step(i))));up.onclick=()=>setQty(i,r3(q+step(i)));
-      w.append(dn,inp,up);qc.append(w);tr.append(qc);
-      c(fmt(r3(i.qty+rem+q)),1);
-      c(f1(d0),1,d0!==null&&d0<SET.warn?'red':'');
-      c(f1(d1),1,d1!==null&&d1<SET.warn?'red':'grn');
+      w.append(inp,dn,up);qc.append(w);tr.append(qc);
+      const l=c(i.lead>0?i.lead+'일':SET.lead+'일',1,'ed');l.title='이 품목의 리드타임 등록·수정 (비우면 기본 '+SET.lead+'일)';if(!(i.lead>0))l.style.color='#6a7587';l.onclick=()=>editPo(i,'lead');
       c(q>0?PLAN.addDays(td0(),lead).slice(5):'-',1);
-      const nt=c('',0,'rk nt');
-      if(d0!==null&&d0<lead)nt.textContent='⚠ 입고 전 소진 예상';
-      else if(!(i.moq>0))nt.textContent='MOQ 미등록';
-      const xb=el('button','제외','s x');xb.onclick=()=>{EX.add(i.code);ADD.delete(i.code);exSave();render()};
+      const m=c(i.moq>0?fmt(i.moq):'미등록',1,'ed');m.title='MOQ 등록·수정';m.onclick=()=>editPo(i,'moq');if(!(i.moq>0))m.classList.add('red');
+      c(fmt(i.qty),1);
+      c(rem>0?fmt(rem)+' ('+po.eta.slice(5)+')':'-',1);
+      c(fmt(r3(i.qty+rem+q)),1);
+      const c0=c(f1(d0),1,d0!==null&&d0<SET.warn?'red':'');if(d0!==null&&d0<lead)c0.title='⚠ 입고 전 소진 예상 (리드타임 '+lead+'일)';
+      c(f1(d1),1,d1!==null&&d1<SET.warn?'red':'grn');
+      const mc=el('td',undefined,'mm'),mi=el('input');mi.maxLength=200;mi.placeholder='비고';mi.value=MEMO.get(i.code)||'';mi.oninput=()=>MEMO.set(i.code,mi.value);mc.append(mi);tr.append(mc);
+      const xb=el('button','제외','s x ui');xb.onclick=()=>{EX.add(i.code);ADD.delete(i.code);exSave();render()};
       const xc=el('td');xc.append(xb);tr.append(xc);tb.append(tr)}
     tbl.append(tb);const sc=el('div',undefined,'scroll');sc.append(tbl);sec.append(sc);box.append(sec)}
   const n=EX.size;$('exBtn').hidden=!n;$('exBtn').textContent='제외한 품목 '+n+'개 보기';if(!n)$('exList').hidden=true;else renderEx();
@@ -102,19 +103,20 @@ function renderOpen(){
   const by=new Map();for(const o of OPEN){const k=o.vendor||'(업체 미지정)';if(!by.has(k))by.set(k,[]);by.get(k).push(o)}
   const ks=[...by.keys()].sort((a,b)=>a.localeCompare(b,'ko')),B=$('open');B.replaceChildren();
   $('openInfo').textContent=OPEN.length?`${OPEN.length}건`:'';
-  if(!OPEN.length){const t=el('tr'),c=el('td','진행 중인 발주가 없습니다');c.colSpan=10;t.append(c);B.append(t)}
+  if(!OPEN.length){const t=el('tr'),c=el('td','진행 중인 발주가 없습니다');c.colSpan=11;t.append(c);B.append(t)}
   const today=td0();
   for(const k of ks)for(const o of by.get(k).sort((a,b)=>a.eta<b.eta?-1:a.eta>b.eta?1:a.id-b.id)){
     const i=BYC.get(o.code)||{},tr=el('tr'),dd=PLAN.diffDays(today,o.eta);
     const ds=dd<0?`지연 ${-dd}일`:dd===0?'오늘':`D-${dd}`;
     [k,o.pono,o.odate.slice(5),o.code,i.name||'',fmt(o.qty),fmt(o.rem),i.unit||'',o.eta+' ('+ds+')'].forEach((v,j)=>{const t=el('td',v,[5,6].includes(j)?'n':'');if(j===8&&dd<0)t.classList.add('red');tr.append(t)});
+    const mt=el('td',o.memo||'','nt ed');mt.title='눌러서 비고 수정';mt.onclick=()=>run(async()=>{const v=prompt('비고',o.memo||'');if(v===null)return;await api('/api/po/memo',{id:o.id,memo:v.trim()});o.memo=v.trim();renderOpen()});tr.append(mt);
     const a=el('td'),b1=el('button','예정일 변경','s'),b2=el('button','입고 완료 처리','s'),b3=el('button','취소','s x');b3.style.marginLeft='4px';b2.style.marginLeft='4px';
     b1.onclick=()=>run(async()=>{const v=prompt('입고 예정일 (YYYY-MM-DD)',o.eta);if(v===null)return;await api('/api/po/eta',{id:o.id,eta:v.trim()});await load()});
     b2.onclick=()=>run(async()=>{if(!confirm(`${i.name||o.code} 남은 ${fmt(o.rem)}${i.unit||''}를 입고 완료로 처리합니다.\n(재고는 바뀌지 않습니다. 재고는 입고 스캔으로 올라갑니다)`))return;await api('/api/po/done',{id:o.id});await load()});
     b3.onclick=()=>run(async()=>{if(!confirm(`${o.pono} ${i.name||o.code} 발주를 취소합니다. 발주 재고에서 빠집니다.`))return;await api('/api/po/cancel',{id:o.id});await load()});
     a.append(b1,b2,b3);tr.append(a);B.append(tr)}
   const H=$('hist');H.replaceChildren(...HIST.map(o=>{const i=BYC.get(o.code)||{},tr=el('tr');
-    [o.vendor,o.pono,o.odate.slice(5),o.code,i.name||'',fmt(o.qty),fmt(o.rem),o.status==='DONE'?'완료':o.status==='CANCEL'?'취소':o.status].forEach((v,j)=>tr.append(el('td',v,[5,6].includes(j)?'n':'')));return tr}));
+    [o.vendor,o.pono,o.odate.slice(5),o.code,i.name||'',fmt(o.qty),fmt(o.rem),o.status==='DONE'?'완료':o.status==='CANCEL'?'취소':o.status,o.memo||''].forEach((v,j)=>tr.append(el('td',v,[5,6].includes(j)?'n':j===8?'nt':'')));return tr}));
 }
 function run(f){return f().catch(e=>{if(e&&e.message!=='취소')alert(e.message)})}
 async function editPo(i,k){
@@ -128,6 +130,31 @@ async function copyText(v,rows){
   const t=`[발주] ${v==='(업체 미지정)'?'':v+' '}${PLAN.todayStr()}\n`+L.join('\n');
   try{await navigator.clipboard.writeText(t)}catch(e){const a=el('textarea');a.value=t;document.body.append(a);a.select();document.execCommand('copy');a.remove()}
   toast('발주 내용을 복사했습니다. 메신저에 붙여넣으세요')}
+
+// 업체에 보낼 깔끔한 이미지 (▲▼·제외 버튼 없음). 클립보드 복사가 안 되면 PNG 파일로 내려받습니다
+async function copyImage(v,rows,btn){
+  const L=rows.filter(i=>qtyOf(i)>0);if(!L.length)return alert('발주 수량이 있는 품목이 없습니다');
+  const H=HEAD.slice(0,-1),al=[0,0,0,1,1,1,1,1,1,1,1,1,0];
+  const data=L.map(i=>{const po=PO.get(i.code),rem=po?po.rem:0,q=qtyOf(i),d0=d0Of(i),d1=dOf(i,q);
+    return [[i.code],[i.name],[i.unit],[fmt(q)],[(i.lead>0?i.lead:SET.lead)+'일'],[PLAN.addDays(td0(),leadOf(i)).slice(5)],[i.moq>0?fmt(i.moq):'-'],[fmt(i.qty)],[rem>0?fmt(rem)+' ('+po.eta.slice(5)+')':'-'],[fmt(r3(i.qty+rem+q))],[f1(d0),d0!==null&&d0<SET.warn],[f1(d1),d1!==null&&d1<SET.warn],[(MEMO.get(i.code)||'').trim()]]});
+  const S=2,pad=10,rh=30,F="14px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif",FB="700 14px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif";
+  const cv=document.createElement('canvas'),g=cv.getContext('2d');g.font=F;
+  const wd=H.map((h,k)=>{g.font=FB;let m=g.measureText(h).width;g.font=F;for(const r of data)m=Math.max(m,g.measureText(r[k][0]).width);return Math.ceil(m)+pad*2});
+  const tw=wd.reduce((a,b)=>a+b,0),W=Math.max(tw+32,480),Ht=16+34+rh*(data.length+1)+40;
+  cv.width=W*S;cv.height=Ht*S;g.scale(S,S);g.fillStyle='#fff';g.fillRect(0,0,W,Ht);g.textBaseline='middle';
+  g.fillStyle='#17202c';g.font="700 18px 'Malgun Gothic','Apple SD Gothic Neo',sans-serif";g.fillText(`${v==='(업체 미지정)'?'발주서':v+' 발주서'}  (${PLAN.todayStr()})`,16,32);
+  let y=16+34;g.fillStyle='#eef1f6';g.fillRect(16,y,tw,rh);
+  const X=[];let x=16;wd.forEach(w=>{X.push(x);x+=w});
+  H.forEach((h,k)=>{g.font=FB;g.fillStyle='#17202c';g.textAlign=al[k]?'right':'left';g.fillText(h,al[k]?X[k]+wd[k]-pad:X[k]+pad,y+rh/2)});
+  y+=rh;
+  for(const r of data){g.strokeStyle='#d9dfe8';g.beginPath();g.moveTo(16,y+rh-.5);g.lineTo(16+tw,y+rh-.5);g.stroke();
+    r.forEach((c,k)=>{g.font=F;g.fillStyle=c[1]?'#b3261e':'#17202c';g.textAlign=al[k]?'right':'left';g.fillText(c[0],al[k]?X[k]+wd[k]-pad:X[k]+pad,y+rh/2)});y+=rh}
+  g.strokeStyle='#8a96a8';g.strokeRect(16.5,16+34+.5,tw-1,rh*(data.length+1)-1);
+  g.textAlign='left';g.fillStyle='#6a7587';g.font="12px 'Malgun Gothic',sans-serif";g.fillText('삼진식품(주) 자재창고',16,Ht-16);
+  const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
+  try{if(!(navigator.clipboard&&window.ClipboardItem))throw 0;await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('발주서 이미지를 복사했습니다. 메신저에 붙여넣기(Ctrl+V) 하세요')}
+  catch(e){const a=el('a');a.href=URL.createObjectURL(blob);a.download=`발주서_${v.replace(/[^\w가-힣]/g,'')}_${td0()}.png`;a.click();toast('이 브라우저는 이미지 복사를 지원하지 않아 파일로 저장했습니다')}
+}
 function newReq(){return (crypto.randomUUID?crypto.randomUUID():String(Date.now())+Math.random()).slice(0,60)}
 async function place(v,rows,btn){
   const L=rows.filter(i=>qtyOf(i)>0);
@@ -136,8 +163,8 @@ async function place(v,rows,btn){
   const noMoq=L.filter(i=>!(i.moq>0)).length;
   if(!confirm(`${v} ${L.length}개 품목을 발주로 기록합니다.\n입고 예정일: ${eta[0].slice(5)}${eta[0]!==eta[eta.length-1]?' ~ '+eta[eta.length-1].slice(5):''}\n\n기록하면 재고 현황에 발주 재고로 표시됩니다.`+(noMoq?`\n(MOQ 미등록 ${noMoq}개 포함)`:'')))return;
   btn.disabled=true;
-  try{const r=await api('/api/po/place',{lines:L.map(i=>({code:i.code,qty:qtyOf(i)})),req:newReq()});
-    for(const i of L){Q.delete(i.code);ADD.delete(i.code)}
+  try{const r=await api('/api/po/place',{lines:L.map(i=>({code:i.code,qty:qtyOf(i),memo:(MEMO.get(i.code)||'').trim()})),req:newReq()});
+    for(const i of L){Q.delete(i.code);ADD.delete(i.code);MEMO.delete(i.code)}
     toast(r.dup?'이미 기록된 발주입니다':`발주 ${r.n}건을 기록했습니다 (${r.pono})`);await load()}
   catch(e){alert(e.message);btn.disabled=false}}
 function openAdd(vendor){$('dq').value=vendor;$('dlg').showModal();fillRes();$('dq').focus()}

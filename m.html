@@ -1,0 +1,28 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#ffffff">
+<title>삼진식품 재고 관리</title><style>
+*{box-sizing:border-box}body{margin:0;background:#fbfcfe;color:#0f2447;font:17px/1.5 'Malgun Gothic',sans-serif;min-height:100vh;display:flex;flex-direction:column}
+.top{padding:22px 16px 14px;text-align:center;border-bottom:1px solid #dde3ec}.top img{width:min(78%,320px);height:auto}
+main{flex:1;padding:22px 16px;max-width:520px;width:100%;margin:0 auto}
+h1{margin:6px 0 0;text-align:center;font-size:32px;font-weight:800;color:#0f2447}h1+i{display:block;width:90px;height:5px;background:#8fcf4a;border-radius:3px;margin:8px auto 14px}
+.sub{text-align:center;color:#3a4558;margin:0 0 22px}
+.card{position:relative;display:flex;align-items:center;gap:14px;width:100%;background:#fff;border:2px solid;border-radius:16px;padding:12px;margin-bottom:18px;text-decoration:none;color:inherit;box-shadow:0 4px 12px #1f3a5f18}
+.card.b{border-color:#3b82d6}.card.g{border-color:#6cbf3c}.card img{width:34%;max-width:130px;height:auto;border-radius:14px;flex:none}
+.card b{display:block;font-size:22px;font-weight:800}.card span{color:#3a4558;font-size:15px}.card .tx{flex:1;min-width:0}.card .ar{font-size:30px;color:#0f2447;padding-right:4px}
+.badge{position:absolute;top:-10px;right:-6px;min-width:30px;height:30px;border-radius:15px;background:#d93025;color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;padding:0 8px;box-shadow:0 2px 6px #0004}
+footer{text-align:center;color:#5a6678;font-size:13px;letter-spacing:2px;padding:10px 16px 22px}footer a{color:#5a6678;letter-spacing:0;margin:0 8px}
+[hidden]{display:none!important}
+</style></head><body>
+<div class="top"><img src="m_logo.png" alt="삼진식품(주) SINCE 1953"></div>
+<main><h1>재고 관리</h1><i></i><p class="sub">필요한 업무를 선택해 주세요</p>
+<a class="card b" href="reqm.html"><img src="ic_req.png" alt=""><div class="tx"><b>재고 요청확인</b><span>요청 내역을 확인해요</span></div><span class="ar">›</span><div class="badge" id="bd" hidden>0</div></a>
+<a class="card g" href="scan.html"><img src="ic_io.png" alt=""><div class="tx"><b>재고 입/출고</b><span>입고와 출고를 등록해요</span></div><span class="ar">›</span></a>
+</main>
+<footer>SAMJIN INVENTORY<br><span id="who"></span><a href="#" id="lo" hidden>로그아웃</a></footer>
+<script src="config.js"></script><script src="common.js"></script><script>
+async function init(){const u=await ensureLogin();
+ if(u.role==='prod'){location.replace('req.html');return}
+ if(!can('worker')){$('who').textContent=u.name+' (조회 전용 계정입니다)'}else $('who').textContent=u.name;
+ $('lo').hidden=false;$('lo').onclick=e=>{e.preventDefault();logout()};
+ try{const r=await api('/api/req/list',{open:1});const n=r.list.length;if(n){$('bd').textContent=n;$('bd').hidden=false}}catch(e){}}
+init();addEventListener('pageshow',e=>{if(e.persisted)init()});
+</script></body></html>

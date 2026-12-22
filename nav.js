@@ -2,8 +2,10 @@
 const MENU=[
   {name:'재고 현황',href:'index.html#stock',min:'viewer'},
   {name:'입출고 이력',href:'index.html#history',min:'viewer'},
+  {name:'재고 요청',href:'req.html',min:'prod'},
   {group:'발주 관리',items:[
     {name:'발주서',href:'index.html#po',min:'admin'},
+    {name:'발주 내역',href:'index.html#pocal',min:'admin'},
     {name:'수주 · 예상 사용량',href:'index.html#orders',min:'viewer'},
     {name:'BOM 관리',href:'index.html#bom',min:'viewer'}]},
   {group:'QR · 포장재',items:[
@@ -13,7 +15,7 @@ const MENU=[
   {group:'설정',items:[
     {name:'기초재고 등록',href:'index.html#upload',min:'admin'},
     {name:'사용자 관리',href:'index.html#users',min:'admin'}]},
-  {name:'모바일 스캔',href:'scan.html',min:'worker'},
+  {name:'모바일 홈',href:'m.html',min:'worker'},
 ];
 (async()=>{
   // 재고 현황 페이지 안에 끼워 넣어 보여 줄 때(?embed=1)는 메뉴·상단 제목을 그리지 않습니다
@@ -48,7 +50,7 @@ const MENU=[
   const here=()=>(location.pathname.split('/').pop()||'index.html')+(location.pathname.endsWith('index.html')||location.pathname.endsWith('/')?(location.hash||'#stock'):'');
   // 모바일 스캔 메뉴는 휴대폰에서만 보입니다 (PC는 숨김). 필요하면 PC에서도 주소창에 scan.html 로 접근 가능
   const phone=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent)||matchMedia('(max-width:760px)').matches;
-  const ok=m=>ROLE_N[user.role]>=ROLE_N[m.min]&&!(m.href==='scan.html'&&!phone);
+  const ok=m=>ROLE_N[user.role]>=ROLE_N[m.min]&&!(m.href==='m.html'&&!phone);
   let openG={};try{openG=JSON.parse(store.get('wms_nav_open')||'{}')||{}}catch(e){}
   const link=m=>{const a=document.createElement('a');a.href=m.href;a.textContent=m.name;return a};
   const groups=[];

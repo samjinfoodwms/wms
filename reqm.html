@@ -1,0 +1,41 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#1f3a5f">
+<title>재고 요청확인</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f8;color:#17202c;font:17px/1.5 'Malgun Gothic',sans-serif}[hidden]{display:none!important}
+header{background:#1f3a5f;color:#fff;padding:10px 14px;font-weight:700;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:3}header a,header button{color:#fff;background:none;border:0;font:inherit;text-decoration:none;padding:4px 6px}header span{flex:1}
+main{padding:12px;max-width:560px;margin:0 auto}
+.card{background:#fff;border:1px solid #d9dfe8;border-radius:12px;padding:14px;margin-bottom:10px;display:block;width:100%;text-align:left;font:inherit;color:inherit}
+button.card{cursor:pointer}.card.done{background:#e3f4e8;border-color:#2e9d52}.card.part{background:#fff1dc;border-color:#e08a00}.card.fin{opacity:.6}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}.top b{font-size:18px}.sub{color:#5a6678;font-size:14px}
+.bar{height:8px;background:#e6eaf0;border-radius:4px;overflow:hidden;margin-top:8px}.bar i{display:block;height:100%;background:#2e9d52}
+.tag{display:inline-block;padding:0 10px;border-radius:12px;font-size:13px;background:#eef1f6;color:#3a4558}.tag.g{background:#2e9d52;color:#fff}.tag.o{background:#e08a00;color:#fff}.tag.r{background:#d93025;color:#fff}
+.btn{display:block;width:100%;padding:14px;border-radius:12px;border:1px solid #1f3a5f;background:#fff;color:#1f3a5f;font:700 17px sans-serif;margin-top:8px}.btn.p{background:#1f3a5f;color:#fff}
+.q{font-size:20px;font-weight:700}#msg{color:#b3261e;padding:10px}
+</style></head><body>
+<header><a href="m.html" id="hb">‹ 홈</a><span id="ttl">재고 요청확인</span><button id="rf" aria-label="새로고침">⟳</button></header>
+<main><div id="msg"></div><div id="v"></div></main>
+<script src="config.js"></script><script src="common.js"></script><script>
+let LIST=[],CUR=0;
+const box=l=>l.per>0?`${fmt(l.n)}${l.pack||'박스'} (${fmt(l.qty)} ${l.unit})`:`${fmt(l.qty)} ${l.unit}`;
+const stl=l=>l.out>=l.qty-1e-9?'done':l.out>0?'part':'';
+async function load(){$('msg').textContent='';try{await ensureLogin();if(!can('worker')){$('msg').textContent='작업자 이상만 사용할 수 있습니다';return}
+  LIST=(await api('/api/req/list',{days:3})).list.filter(q=>q.status!=='CANCEL');
+  const h=+location.hash.slice(1)||0;CUR=LIST.some(q=>q.id===h)?h:0;draw()}catch(e){$('msg').textContent=e.message}}
+function draw(){CUR?detail(LIST.find(q=>q.id===CUR)):list()}
+function list(){$('ttl').textContent='재고 요청확인';$('hb').textContent='‹ 홈';$('hb').href='m.html';$('hb').onclick=null;
+  const V=$('v');V.replaceChildren();if(!LIST.length){V.append(el('div','처리할 재고 요청이 없습니다','card'));return}
+  for(const q of LIST){const b=el('button',undefined,'card'+(q.status==='DONE'?' fin':'')),n=q.lines.filter(l=>stl(l)==='done').length,pc=q.lines.length?n/q.lines.length*100:0;b.type='button';
+    const t=el('div',undefined,'top');t.append(el('b',q.name),el('span',q.status==='DONE'?'완료':'진행 중','tag'+(q.status==='DONE'?' g':' o')));
+    b.append(t,el('div',`${q.at.slice(5,16)} · ${q.lines.length}개 품목 · 출고 ${n}/${q.lines.length}`,'sub'));if(q.memo)b.append(el('div','📝 '+q.memo,'sub'));
+    const br=el('div',undefined,'bar'),i=el('i');i.style.width=pc+'%';br.append(i);b.append(br);b.onclick=()=>{CUR=q.id;history.replaceState(null,'','#'+q.id);draw();scrollTo(0,0)};V.append(b)}}
+function detail(q){if(!q){CUR=0;return list()}$('ttl').textContent=q.name+' · '+q.at.slice(5,16);$('hb').textContent='‹ 목록';$('hb').href='#';$('hb').onclick=e=>{e.preventDefault();CUR=0;history.replaceState(null,'',location.pathname);draw()};
+  const V=$('v');V.replaceChildren();if(q.memo)V.append(el('div','📝 '+q.memo,'card'));
+  for(const l of q.lines){const s=stl(l),b=el('button',undefined,'card '+s);b.type='button';
+    const t=el('div',undefined,'top');t.append(el('b',l.name),el('span',s==='done'?'출고 완료':s==='part'?`일부 ${fmt(l.out)}/${fmt(l.qty)}`:'대기','tag'+(s==='done'?' g':s==='part'?' o':'')));
+    b.append(t,el('div',l.code,'sub'),el('div',box(l),'q'));
+    if(l.qty_stock!==null&&l.qty_stock<l.qty-l.out&&s!=='done')b.append(el('div','⚠ 현재고 '+fmt(l.qty_stock)+' '+l.unit+' (부족)','tag r'));
+    if(q.status==='OPEN')b.onclick=()=>{location.href='scan.html?rl='+l.id};V.append(b)}
+  if(q.status==='OPEN'){const allDone=q.lines.every(l=>stl(l)==='done');
+    if(!allDone){const c=el('button','요청 종료 (남은 품목 없이 마치기)','btn');c.onclick=async()=>{if(!confirm('남은 품목 출고 없이 이 요청을 종료할까요?'))return;try{await api('/api/req/close',{id:q.id});await load()}catch(e){alert(e.message)}};V.append(c)}}
+  else V.append(el('div','모든 품목 출고가 끝난 요청입니다','sub'))}
+$('rf').onclick=load;addEventListener('pageshow',e=>{if(e.persisted)load()});load();
+</script></body></html>

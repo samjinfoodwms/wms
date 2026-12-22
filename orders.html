@@ -14,18 +14,20 @@ progress{width:200px;vertical-align:middle}
 </style></head><body>
 <header>수주 · 예상 사용량</header>
 <main>
-<section id="upbox" hidden><h2>수주 엑셀 업로드</h2>
+<section id="upbox" hidden><h2 id="uph" role="button" tabindex="0" aria-expanded="false" style="cursor:pointer;user-select:none;margin:0"><span id="upcar" style="display:inline-block;width:1.1em;color:#6a7587">▶</span>수주 엑셀 업로드 <span id="upinfo" class="muted" style="font-weight:400"></span></h2><div id="upbody" hidden style="margin-top:10px">
 <div class="row"><input type="file" id="file" accept=".xlsx" multiple hidden><button class="p" id="up">수주상세현황 업로드</button>
 <progress id="pg" value="0" max="1" hidden></progress><span id="upmsg" class="muted"></span></div>
 <div class="muted" style="margin-top:6px">월별 파일을 여러 개 한꺼번에 선택할 수 있습니다. 같은 월을 다시 올리면 그 월 데이터가 교체됩니다. 파일이 크면(16~19MB) 1개당 수 초~수십 초 걸립니다.</div>
-<div id="months" style="margin-top:8px"></div></section>
+<div id="months" style="margin-top:8px"></div></div></section>
 <section><div class="row"><b>예상 사용량 기준 월</b><select id="mon"></select><span id="basis" class="muted"></span></div>
 <div id="settings" class="row" style="margin-top:8px"></div><div id="warns" class="warn" style="margin-top:6px"></div></section>
 <section><h2>제품별 예상 수량 <span class="muted">(작년 당월과 전월 중 큰 값 · 수정하면 재고 현황의 회전일에 반영됩니다)</span></h2>
 <div class="row" style="margin-bottom:8px"><input id="q" placeholder="품목코드·이름 검색" style="min-width:220px"><div class="chips" id="chips"></div><span id="cnt" class="muted"></span></div>
-<div class="scroll"><table><thead><tr><th>품목코드</th><th>품목명</th><th class="n" id="hly">작년 당월</th><th class="n" id="hpm">전월</th><th class="n">자동 예상</th><th class="n">최종 수량</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
+<div class="scroll"><table><thead><tr><th>품목코드</th><th>품목명</th><th class="n" id="hly">작년 당월</th><th class="n" id="hpm">전월</th><th class="n">자동 예상</th><th class="n">최종 수량</th><th>최근 3개월 수주</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></section>
 </main>
 <script src="config.js"></script><script src="common.js"></script><script src="fflate.js"></script><script src="bom.js"></script><script src="orders.js"></script><script src="plan.js"></script><script src="nav.js"></script><script>
+let R3=null,UPSET=false;function upToggle(o){const b=$('upbody');o=o===undefined?b.hidden:o;b.hidden=!o;$('upcar').textContent=o?'▼':'▶';$('uph').setAttribute('aria-expanded',o)}
+$('uph').onclick=()=>upToggle();$('uph').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();upToggle()}};
 let P=null,IDX=null,MONTH=PLAN.curMonth(),FILTER='bom',CAL=null;
 const f0=n=>Number(n).toLocaleString('ko-KR',{maximumFractionDigits:0});
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -34,6 +36,8 @@ async function load(){
   const set=new Set([...Object.keys(P.months),PLAN.curMonth()]);const opts=[...set].sort().reverse();
   const sel=$('mon');sel.replaceChildren(...opts.map(m=>new Option(m+(m===PLAN.curMonth()?' (이번 달)':''),m)));if(!opts.includes(MONTH))MONTH=opts[0];sel.value=MONTH;
   drawMonths();drawSettings();calc();
+  const ms=Object.keys(P.months).sort();$('upinfo').textContent=ms.length?`올린 월 ${ms.length}개 (${ms[0]} ~ ${ms[ms.length-1]})`:'아직 올린 데이터 없음';
+  if(!UPSET){UPSET=true;upToggle(!ms.length)}
 }
 function drawMonths(){const box=$('months');box.textContent='';const ms=Object.keys(P.months).sort();
   if(!ms.length){box.textContent='아직 올린 수주 데이터가 없습니다.';return}
@@ -49,15 +53,16 @@ $('mon').onchange=()=>{MONTH=$('mon').value;calc()};$('q').oninput=draw;
 function calc(){CAL=PLAN.products(P,MONTH);
   $('basis').textContent=`작년 당월 ${CAL.ly}${CAL.haveLy?'':' (데이터 없음)'} · 전월 ${CAL.pm}${CAL.havePm?'':' (데이터 없음)'}`;
   $('hly').textContent='작년 당월 '+CAL.ly.slice(2);$('hpm').textContent='전월 '+CAL.pm.slice(2);
-  for(const p of CAL.list){const b=IDX.byP.get(p.code);p.hasBom=!!b;if(b&&!p.name)p.name=b.name;if(!p.name)p.name=p.code}
+  R3=PLAN.recent3(P);
+  for(const p of CAL.list){p.r3=PLAN.r3of(R3,p.code);const b=IDX.byP.get(p.code);p.hasBom=!!b;if(b&&!p.name)p.name=b.name;if(!p.name)p.name=p.code}
   const nb=CAL.list.filter(p=>!p.hasBom&&p.type==='제품'&&p.final>0);
   $('warns').textContent=(CAL.haveLy||CAL.havePm?'':'기준이 되는 수주 데이터가 없습니다. 수주 엑셀을 먼저 올려 주세요. ')+(nb.length?`BOM이 없는 제품 ${nb.length}개는 자재 사용량에 반영되지 않습니다 (${nb.slice(0,3).map(p=>p.code).join(', ')}${nb.length>3?' …':''})`:'');
   chips();draw()}
 function chips(){const C=$('chips');C.textContent='';const n=CAL.list;
-  const defs=[['bom','BOM 있는 제품',n.filter(p=>p.hasBom).length],['nobom','BOM 없는 제품',n.filter(p=>!p.hasBom&&p.type==='제품').length],['goods','상품(외주)',n.filter(p=>p.type==='상품').length],['ovr','수정한 것',n.filter(p=>p.ovr!==null).length]];
+  const defs=[['bom','BOM 있는 제품',n.filter(p=>p.hasBom).length],['nobom','BOM 없는 제품',n.filter(p=>!p.hasBom&&p.type==='제품').length],['goods','상품(외주)',n.filter(p=>p.type==='상품').length],['ovr','수정한 것',n.filter(p=>p.ovr!==null).length],['none','실적 없음',n.filter(p=>p.r3.st==='none').length]];
   for(const[k,t,c]of defs){const b=el('button',`${t} ${c}`);b.className=k===FILTER?'on':'';b.onclick=()=>{FILTER=k;chips();draw()};C.append(b)}}
 function draw(){if(!CAL)return;const k=$('q').value.trim().toLowerCase();const adm=can('admin');
-  const f=p=>FILTER==='bom'?p.hasBom:FILTER==='nobom'?(!p.hasBom&&p.type==='제품'):FILTER==='goods'?p.type==='상품':p.ovr!==null;
+  const f=p=>FILTER==='bom'?p.hasBom:FILTER==='nobom'?(!p.hasBom&&p.type==='제품'):FILTER==='goods'?p.type==='상품':FILTER==='none'?p.r3.st==='none':p.ovr!==null;
   const L=CAL.list.filter(p=>f(p)&&(!k||(p.code+' '+p.name).toLowerCase().includes(k))).sort((a,b)=>b.final-a.final);
   $('cnt').textContent=f0(L.length)+'개';const B=$('rows');B.textContent='';
   for(const p of L.slice(0,500)){const tr=el('tr');if(p.ovr!==null)tr.className='ov';
@@ -70,8 +75,13 @@ function draw(){if(!CAL)return;const k=$('q').value.trim().toLowerCase();const a
           try{await api('/api/ovr/set',{month:MONTH,code:p.code,qty:Number(v)});(P.ovr[MONTH]=P.ovr[MONTH]||{})[p.code]=Number(v);calc()}catch(e){alert(e.message)}}};
       act.append(eb);
       if(p.ovr!==null){const rb=el('button','되돌리기','s');rb.onclick=async()=>{try{await api('/api/ovr/set',{month:MONTH,code:p.code,qty:null});delete P.ovr[MONTH][p.code];calc()}catch(e){alert(e.message)}};act.append(' ',rb)}}
-    tr.append(el('td',p.code),el('td',p.name+(p.hasBom?'':'  (BOM 없음)')),el('td',f0(p.ly),'n'),el('td',f0(p.pm),'n'),el('td',f0(p.base),'n'),fc,act);B.append(tr)}
+    tr.append(el('td',p.code),el('td',p.name+(p.hasBom?'':'  (BOM 없음)')),el('td',f0(p.ly),'n'),el('td',f0(p.pm),'n'),el('td',f0(p.base),'n'),fc,r3td(p),act);B.append(tr)}
   if(L.length>500){const tr=el('tr');tr.append(el('td','상위 500개만 표시합니다. 검색으로 좁혀 보세요.'));B.append(tr)}}
+function r3td(p){const t=el('td');const r=p.r3;
+  if(r.st==='ok')t.textContent=f0(r.q);
+  else if(r.st==='none'){t.textContent='최근 3개월 실적 없음 · 검토 필요';t.style.cssText='color:#b3261e;font-weight:700'}
+  else{t.textContent='판단 불가';t.style.color='#8a96a8';t.title=R3.missing.join(', ')+' 수주 파일이 올라와 있지 않습니다'}
+  return t}
 // ----- 업로드 -----
 $('up').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const files=[...$('file').files];if(!files.length)return;
