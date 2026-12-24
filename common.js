@@ -53,3 +53,12 @@ async function changePassword(){
 function homeUrl(){return new URL('m.html',location.href).href}
 function scanUrl(){return new URL('scan.html',location.href).href}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+
+// 화면 가운데 '불러오는 중' 안내 (왼쪽 메뉴는 가리지 않습니다)
+function busy(msg){let o=document.getElementById('busy');
+  if(!msg){if(o)o.hidden=true;return}
+  if(!o){const st=document.createElement('style');st.textContent='#busy{position:fixed;top:0;right:0;bottom:0;left:var(--sbw,0px);z-index:30;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:#f3f5f8d9;color:#14243d;font-weight:700;font-size:17px;text-align:center;padding:16px}#busy[hidden]{display:none}#busy i{width:42px;height:42px;border:4px solid #c9d4e4;border-top-color:#2f6db3;border-radius:50%;animation:bz .8s linear infinite}#busy small{font-weight:400;color:#5a6678;font-size:13px}@keyframes bz{to{transform:rotate(360deg)}}';document.head.append(st);
+    o=document.createElement('div');o.id='busy';o.setAttribute('role','status');o.innerHTML='<i></i><span></span><small>서버에서 최신 정보를 가져오고 있습니다</small>';document.body.append(o)}
+  o.querySelector('span').textContent=msg;o.hidden=false}
+// 작업이 delay(ms)보다 오래 걸릴 때만 안내를 띄웁니다 (순식간에 끝나는 작업은 깜빡이지 않게)
+async function withBusy(p,msg,delay){let on=false;const t=setTimeout(()=>{on=true;busy(msg)},delay===undefined?250:delay);try{return await p}finally{clearTimeout(t);if(on)busy(false)}}

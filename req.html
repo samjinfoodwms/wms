@@ -62,7 +62,7 @@ async function send(){$('err').textContent='';
   $('send').disabled=true;
   try{if(EDIT){await api('/api/req/update',{id:EDIT,name:$('who').value,memo:$('memo').value,lines});toast('요청을 수정했습니다')}
     else{if(!KEY)KEY=newKey();const r=await api('/api/req/create',{key:KEY,name:$('who').value,memo:$('memo').value,lines});toast(r.dup?'이미 접수된 요청입니다':`재고 요청을 접수했습니다 (${r.reqno})`)}
-    reset();await loadList()}
+    reset();try{sessionStorage.removeItem(IKEY)}catch(e){}await loadList()}
   catch(e){$('err').textContent=e.message}finally{$('send').disabled=false}}
 function reset(){SEL.clear();EDIT=0;KEY='';$('memo').value='';$('cedit').hidden=true;$('fh').textContent='재고 요청 작성';$('send').textContent='재고 요청';draw();drawSel()}
 const ST={OPEN:['진행 중','p'],DONE:['완료','d'],CANCEL:['취소','c']};
@@ -79,10 +79,22 @@ async function loadList(){const r=await api('/api/req/list',{days:30});const B=$
       const bx=el('div');bx.style.marginTop='6px';bx.append(e,x);d.append(bx)}
     else if(q.status==='OPEN')d.append(el('div','출고가 진행 중이라 수정·취소할 수 없습니다','muted'));
     return d}))}
-async function load(){const its=await api('/api/req/items');ITEMS=its.sort((a,b)=>a.name.localeCompare(b.name,'ko'));BYC=new Map(its.map(i=>[i.code,i]));
-  const cats=[...new Set(its.map(i=>i.cat).filter(Boolean))],sel=$('cat').value;$('cat').replaceChildren(new Option('전체 대분류',''),...cats.map(c=>new Option(c,c)));$('cat').value=sel;draw();drawSel();await loadList()}
+const IKEY='wms_req_items',ITTL=3*60*1000;
+function cachedItems(){try{const c=JSON.parse(sessionStorage.getItem(IKEY)||'null');return c&&c.u===me().id?c:null}catch(e){return null}}
+function setItems(its){ITEMS=its.slice().sort((a,b)=>a.name.localeCompare(b.name,'ko'));BYC=new Map(its.map(i=>[i.code,i]));
+  const cats=[...new Set(its.map(i=>i.cat).filter(Boolean))],sel=$('cat').value;$('cat').replaceChildren(new Option('전체 대분류',''),...cats.map(c=>new Option(c,c)));$('cat').value=sel;draw();drawSel()}
+let LOADING=null;
+// 품목 목록은 저장해 둔 것으로 바로 보여 주고, 3분이 지났을 때만 다시 받습니다. 요청 현황만 매번 새로 받습니다.
+async function load(){if(LOADING)return LOADING;
+  return LOADING=(async()=>{try{const c=cachedItems(),fresh=c&&Date.now()-c.t<ITTL;
+    if(c&&!ITEMS.length)setItems(c.d);
+    const jobs=[loadList()];
+    if(!fresh)jobs.push(api('/api/req/items').then(its=>{setItems(its);try{sessionStorage.setItem(IKEY,JSON.stringify({u:me().id,t:Date.now(),d:its}))}catch(e){}}));
+    if(!c)await withBusy(Promise.all(jobs),'불러오는 중입니다. 잠시만 기다려 주세요',0);else await Promise.all(jobs)}
+  finally{LOADING=null}})()}
 $('q').oninput=$('cat').onchange=$('onlysel').onchange=$('onlystock').onchange=draw;$('send').onclick=send;
 $('clear').onclick=()=>{if(!SEL.size||confirm('선택한 품목을 모두 지울까요?'))reset()};$('cedit').onclick=reset;
 ensureLogin().then(u=>{$('who').value=u.name;return load()}).catch(e=>{$('err').textContent=e.message});
 setInterval(()=>{if(!document.hidden)loadList().catch(()=>{})},30000);
+// 요청이 접수되면 목록과 재고를 새로 받습니다 (재고 수량은 요청 직후 바뀔 수 있어 품목 캐시를 비웁니다)
 </script></body></html>
